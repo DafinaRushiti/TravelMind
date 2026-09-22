@@ -48,3 +48,9 @@
 ## Git
 
 Keep changes small and reviewable. After verification, commits should describe one logical increment. Commit and push only when the user has requested or authorized those actions. Never commit `.env`, credentials, API keys, `node_modules`, build output, coverage, or local caches.
+
+## Architecture verification
+
+Follow `docs/migrations.md` for database changes and `docs/place-data.md` before persisting provider-derived place data. Keep planned guarantees in `docs/architecture.md` distinct from implemented API/database documentation.
+
+As their phases are implemented, add focused tests proving user isolation against real local RLS, atomic rollback, stale-revision rejection, duplicate AI confirmation handling, and safe provider failures. These tests should exercise outcomes rather than mirror implementation details.

@@ -7,6 +7,7 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [x] **P0-T1** Create the project brief and current-state documentation.
 - [x] **P0-T2** Define the initial database schema and environment-variable plan.
 - [x] **P0-T3** Record architecture, engineering, deployment, and agent guidance.
+- [x] **P0-T4** Verify architecture assumptions and document decisions, migration location, provider findings, and phased follow-up.
 
 ## Phase 1 - Project setup — complete
 
@@ -39,6 +40,10 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P3-T5** Implement protected routes and profile management.
 - [ ] **P3-T6** Add authentication and authorization tests.
 - [ ] **P3-T7** Create `docs/database.md` from the implemented schema, migrations, relationships, and RLS policies.
+- [ ] **P3-T8** Implement verified bearer-token middleware and request-scoped Supabase access per ADR 0003; test concurrent user isolation.
+- [ ] **P3-T9** Add local migration replay and real RLS/grant tests, including direct unauthorized Data API calls.
+- [ ] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations.
+- [ ] **P3-T11** Add startup environment validation and the common API error/request-ID contract.
 
 ## Phase 4 - Trip planning without AI
 
@@ -49,6 +54,8 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P4-T5** Add validation, authorization, loading, empty, and error states.
 - [ ] **P4-T6** Add trip-planning tests.
 - [ ] **P4-T7** Update `docs/api.md` and `docs/database.md` with the implemented trip contracts.
+- [ ] **P4-T8** Implement atomic multi-row edits and trip revision checks, including rollback and stale-edit tests.
+- [ ] **P4-T9** Apply query invalidation, account-cache isolation, and bounded list contracts.
 
 ## Phase 5 - Mapbox places and maps
 
@@ -59,6 +66,8 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P5-T5** Support saving and adding real places through backend services.
 - [ ] **P5-T6** Add Mapbox integration tests with external calls mocked.
 - [ ] **P5-T7** Update `docs/api.md` with the implemented place contracts.
+- [ ] **P5-T8** Evaluate Geoapify Free as the preferred saved-POI candidate (coverage, storage rights, attribution, and quota); record the provider decision before P5-T5 and revisit provider-derived schema in Phase 3.
+- [ ] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
 
 ## Phase 6 - Routing
 
@@ -77,6 +86,7 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P7-T4** Add loading, error, and safe fallback behavior.
 - [ ] **P7-T5** Add AI-service tests with provider calls mocked.
 - [ ] **P7-T6** Update `docs/api.md` with the implemented AI chat contract.
+- [ ] **P7-T7** Add bounded AI requests and atomic database-backed per-user usage/concurrency limits; test quota and provider failures.
 
 ## Phase 8 - Structured itinerary generation
 
@@ -86,6 +96,7 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P8-T4** Require appropriate confirmation before persistence.
 - [ ] **P8-T5** Add valid, invalid, and adversarial-output tests.
 - [ ] **P8-T6** Document the implemented structured-output contract.
+- [ ] **P8-T7** Implement owned, expiring proposals with exact UI confirmation, atomic application, revision checks, and duplicate-request protection.
 
 ## Phase 9 - Controlled AI tools
 
@@ -95,6 +106,7 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P9-T4** Add trip modification tools with confirmation where appropriate.
 - [ ] **P9-T5** Add tool authorization and integration tests.
 - [ ] **P9-T6** Document the implemented AI tools and their authorization rules.
+- [ ] **P9-T7** Route persisted AI changes through proposal confirmation; test unauthorized, stale, repeated, and adversarial tool requests.
 
 ## Phase 10 - Intelligent itinerary planning
 
@@ -111,6 +123,10 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P11-T3** Improve loading, error, empty, and recovery states.
 - [ ] **P11-T4** Add appropriate animations without reducing usability.
 - [ ] **P11-T5** Complete regression and end-to-end test coverage for the MVP.
+- [ ] **P11-T6** Before first deployment, configure CI for root tests/builds and isolated migration/RLS verification.
+- [ ] **P11-T7** Implement deployment configuration, CORS allowlist, SPA fallback, environment separation, and scaling limits.
+- [ ] **P11-T8** Verify migration rollout, application rollback, database backup/restore, and deployed smoke checks.
+- [ ] **P11-T9** Add structured redacted logs, provider usage diagnostics, and documented retention.
 
 ## Phase 12 - Optional diploma features
 

@@ -50,6 +50,8 @@ The detailed deployment topology and checklist are documented in section 64 of `
 - Deployment and workspace guidance: `docs/deployment.md`
 - Implemented API contracts: `docs/api.md`
 - Architectural decision records: `docs/decisions/`
+- Database migration location and workflow: `docs/migrations.md` (`supabase/migrations/`)
+- Verified Mapbox storage findings and unresolved POI decision: `docs/place-data.md`
 - Database documentation: create `docs/database.md` when Supabase schema work is implemented
 - Complete original brief: `docs/Travelmind-knowledge.md`
 - Dashboard image: `docs/references/dashboard-reference.png`

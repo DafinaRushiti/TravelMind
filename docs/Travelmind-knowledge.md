@@ -2422,3 +2422,16 @@ Official platform references:
 - Cloud Run container builds: https://docs.cloud.google.com/run/docs/building/containers
 - Cloud Run container deployment: https://docs.cloud.google.com/run/docs/deploying
 - Cloud Run container contract: https://docs.cloud.google.com/run/docs/container-contract
+
+# 65. Verified Architecture Follow-up (2026-09-22)
+
+The original schema and integration descriptions above remain proposals. The following focused documents govern the implementation details added after review:
+
+- [Architecture](architecture.md): database/time invariants, transactions, trip revisions, AI proposal confirmation, provider limits, and client/API state contracts.
+- [ADR 0003](decisions/0003-user-scoped-database-access.md): Supabase handles authentication; Express preserves verified user identity for RLS. Administrative authorization is separate.
+- [Migration workflow](migrations.md): all versioned SQL belongs in root `supabase/migrations/`; no migrations are implemented yet. See also [the Supabase directory guide](../supabase/README.md).
+- [Place-data investigation](place-data.md): Mapbox permanent geocoding does not provide POIs; Search Box persistence needs a compatible arrangement. The proposed provider-derived fields in section 11 are provisional until this is resolved.
+- [Deployment](deployment.md): CI, environment validation, migration rollout, recovery, and operational checks to implement before deployment.
+- [Phases](phases.md): stable task IDs track this work in the relevant implementation phases. Research completion does not imply integrations or guarantees are implemented.
+
+No new infrastructure or alternative place provider was selected during this review. `docs/database.md` will be created from actual schema work in Phase 3; this planning update does not claim a database already exists.

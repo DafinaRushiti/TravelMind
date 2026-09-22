@@ -60,3 +60,17 @@ Set `CLIENT_URL` to the production Vercel origin and configure Express CORS with
 6. Verify health, CORS, authentication, and an end-to-end API request.
 
 Do not create Docker configuration before Docker deployment is requested.
+
+## Planned operational baseline
+
+Implement before the first deployed demo; none of this is currently configured.
+
+- Validate backend environment configuration with Zod at startup. Add client public Auth/map configuration when those integrations are implemented; never expose private tokens.
+- Replace the current unrestricted `cors()` with the documented origin allowlist and allow the bearer Authorization header. Use explicit development/production origins. Configure Vercel SPA fallback routing for direct React Router URLs.
+- Keep development and deployed data/credentials separate. Choose compatible service regions, set Cloud Run scaling/concurrency limits, and document the runtime version and provider budgets.
+- Run root tests/builds in CI. Once Supabase exists, also run migration replay and real RLS tests against an isolated local database.
+- Follow [the migration workflow](migrations.md): apply compatible migrations once before the API rollout. Preserve compatibility with the previously deployed API/client and document application rollback separately from database recovery.
+- Configure an available backup/export strategy and verify restoration on a disposable database before relying on it. Record the plan's actual capabilities rather than assuming point-in-time recovery.
+- Use structured server logs with request ID, operation, status, duration, and safe provider usage metadata. Exclude bearer tokens, secrets, raw provider payloads, and private chat/location content. Set a deliberate log/conversation retention policy during implementation.
+- Set application deadlines below the hosting request timeout. Cloud Run can return a timeout while container code continues running, so timeout/cancellation and transaction outcome handling belong in the application. Avoid essential background work after sending a response. See [Cloud Run timeout behavior](https://docs.cloud.google.com/run/docs/configuring/request-timeout), checked 2026-09-22.
+- Verify production health, direct frontend navigation, CORS, authentication, a database-backed operation, and a controlled provider failure after deployment. The current health endpoint proves process responsiveness only.

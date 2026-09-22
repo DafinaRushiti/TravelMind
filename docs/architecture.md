@@ -55,3 +55,45 @@ Keep domain logic inside feature or service boundaries. Do not introduce microse
 Supabase Row Level Security must be enabled and tested. Users may access only their own data or data explicitly shared with them. The service-role key must never appear in frontend code.
 
 Mapbox calculates physical routes, distance, and travel duration. AI may reason about preferences and constraints using those results but must not substitute estimates for real routing data.
+
+## Implementation decisions from the architecture review
+
+These are planned guarantees, not currently implemented capabilities. Implement them within the phases listed in `phases.md`.
+
+### Authentication and database access
+
+Follow [ADR 0003](decisions/0003-user-scoped-database-access.md): Supabase Auth manages sessions; React sends the token to Express; Express verifies it and makes user-scoped Supabase requests. RLS policies and database grants remain essential even if ordinary UI requests go through Express. Browser map rendering also communicates directly with Mapbox using public configuration; the diagram above shows application service boundaries, not every network request.
+
+### Database correctness and time
+
+Use [root-level migrations](migrations.md). Define ownership foreign keys, deletion behavior, indexes for ownership/parent lookups, and database constraints alongside tables. Enforce unique dates/day numbers per trip, unique item positions per day, positive visit durations, and valid date ranges. Validate cross-table rules in authorized mutation functions where ordinary CHECK constraints cannot express them.
+
+For the initial single-destination trip model, store an IANA destination timezone, calendar dates as `date`, optional visit start times as local `time`, and audit timestamps as `timestamptz`. Never interpret itinerary times in the viewer's browser timezone. Define handling of ambiguous/nonexistent daylight-saving times before converting local appointments into instants, and test it. Do not infer timezone from an LLM or a fixed UTC offset.
+
+Multi-row saves, moves, and reorders must commit atomically. Use a narrowly scoped PostgreSQL function invoked through Supabase RPC for these operations; separate HTTP writes do not form one transaction. Prefer security-invoker functions and explicit execute grants. Any required security-definer function needs a fixed search path, explicit caller/ownership checks, and restricted grants. Arrange uniqueness checks so valid reorders do not fail on intermediate positions.
+
+Maintain a monotonically increasing trip revision for itinerary-affecting mutations. Compare and increment it in the same database transaction; return a conflict when the expected revision is stale. Prevent alternate write paths from skipping revision updates. Do not hold a database transaction open while calling AI or Mapbox.
+
+### AI proposals and safe application
+
+Read-only search and routing tools require no change confirmation. For the initial implementation, every AI-requested persisted trip change must be presented as a validated proposal and explicitly confirmed through the UI.
+
+Persist the exact proposed operations with their owner, target trip, base revision, expiry, and application state. Confirmation references that proposal, not newly generated model text. Revalidate authorization and constraints when applying it. The database transaction must apply the operations, increment the revision, and record completion together. A repeated confirmation returns the recorded result without applying twice; a stale/expired proposal requires a fresh preview. The model cannot grant consent.
+
+External/model text remains untrusted even when it passes a structural schema: tools use an allowlist and receive only the minimum necessary context. Tool authorization always derives from the authenticated request.
+
+### Provider execution and cost
+
+Use configurable outbound deadlines within an overall request budget. Bound retries with backoff for transient failures on safe operations; never blindly retry mutations or potentially billed AI requests. Bound input sizes, output tokens, tool steps, and concurrent AI requests per user. Implement atomic database-backed usage reservations for application-wide AI quotas; in-memory counters alone cannot enforce limits across instances. Quota exhaustion must stop new work.
+
+Start with bounded synchronous requests. Propagate cancellation to supported provider clients and prevent new operations after cancellation; a disconnected browser is not proof that a database commit failed. Use recorded proposal state to resolve ambiguous outcomes. Add durable jobs only if measured execution requirements justify them. Test partial provider failures without corrupting saved data.
+
+### API contracts and client state
+
+Use explicit Zod request/response schemas and a consistent error envelope containing a stable code, safe message, and request ID. Use HTTP 401/403/409/429 appropriately, without exposing private resource details. Bound list sizes and document pagination when list endpoints are introduced. Keep `api.md` limited to implemented contracts.
+
+TanStack Query owns fetched server state; component state owns temporary UI selection and drafts. Successful manual and AI mutations invalidate affected queries. Clear user-specific cached data on account changes/logout. Maintain compatibility across independent client/API deployments; share only public DTOs/schemas if a shared workspace becomes justified.
+
+### Place storage dependency
+
+Follow [the verified place-data investigation](place-data.md). Permanent geocoding and POI search have different capabilities and storage conditions. Saved-place persistence is gated on a documented compatible arrangement.
