@@ -1,0 +1,50 @@
+# TravelMind Engineering Rules
+
+## Scope and implementation
+
+- Implement one logical task at a time.
+- Inspect the current code before editing it.
+- Preserve working behavior and the npm-workspaces structure.
+- Do not implement future roadmap items automatically.
+- Do not create placeholder behavior that appears complete.
+- Clearly label mock data.
+- Prefer direct, understandable solutions suitable for a diploma project.
+
+## TypeScript and validation
+
+- Use TypeScript throughout the client and server.
+- Avoid `any` whenever reasonably possible.
+- Keep domain types explicit and understandable.
+- Validate request bodies, query parameters, relevant route parameters, external responses, and AI structured output with Zod.
+- Do not assume third-party API responses are valid.
+
+## Client
+
+- Keep components reasonably small and reusable.
+- Keep business logic out of JSX.
+- Represent loading, success, empty, and error states explicitly.
+- Keep the interactive map central to the dashboard experience.
+- Retain ordinary UI controls for actions that can also be performed through AI.
+
+## Server and AI
+
+- Keep secrets and privileged operations on the server.
+- Keep AI orchestration separate from UI components.
+- Put Mapbox access behind reusable services.
+- Validate AI tool calls and structured output before execution.
+- Require confirmation for destructive or important AI-requested changes when appropriate.
+- Reuse existing business services for AI actions.
+
+## Tests and completion
+
+- Use Jest for both workspaces.
+- Use React Testing Library and jest-dom for client behavior.
+- Use Supertest for API integration tests without opening a network port.
+- Add or update focused tests whenever behavior changes.
+- Run relevant tests during development, then run `npm test` and `npm run build` before declaring a task complete.
+- After completing a task represented in `docs/phases.md`, change its checkbox to `[x]`.
+- Mark a phase complete only when every required item in that phase is complete and verified.
+
+## Git
+
+Keep changes small and reviewable. After verification, commits should describe one logical increment. Commit and push only when the user has requested or authorized those actions. Never commit `.env`, credentials, API keys, `node_modules`, build output, coverage, or local caches.
