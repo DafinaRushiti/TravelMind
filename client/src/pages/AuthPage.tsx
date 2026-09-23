@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Brand } from './Brand'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { Brand } from '../components/Brand'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { supabase } from '../lib/supabase'
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {

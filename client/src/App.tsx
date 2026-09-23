@@ -3,16 +3,16 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthPage } from './components/AuthPage'
-import { Dashboard } from './components/Dashboard'
-import { ProfilePage } from './components/ProfilePage'
-import { TripsPage } from './components/TripsPage'
-import { TripDetailsPage } from './components/TripDetailsPage'
-import { SavedPlacesPage } from './components/SavedPlacesPage'
+import { AuthPage } from './pages/AuthPage'
+import { Dashboard } from './pages/Dashboard'
+import { ProfilePage } from './pages/ProfilePage'
+import { TripsPage } from './pages/TripsPage'
+import { TripDetailsPage } from './pages/TripDetailsPage'
+import { SavedPlacesPage } from './pages/SavedPlacesPage'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { supabase } from './lib/supabase'
 
-const ExplorePage = lazy(() => import('./components/ExplorePage').then(module => ({ default: module.ExplorePage })))
+const ExplorePage = lazy(() => import('./pages/ExplorePage').then(module => ({ default: module.ExplorePage })))
 
 function App() {
   const queryClient = useQueryClient()
@@ -45,7 +45,7 @@ function App() {
     <Routes>
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <AuthPage mode="login" />} />
       <Route path="/register" element={session ? <Navigate to="/" replace /> : <AuthPage mode="register" />} />
-      <Route path="/" element={session ? <DashboardLayout><Dashboard /></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/" element={session ? <DashboardLayout><Dashboard session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/profile" element={session ? <ProfilePage session={session} /> : <Navigate to="/login" replace />} />
       <Route path="/trips" element={session ? <DashboardLayout><TripsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/trips/:tripId" element={session ? <DashboardLayout><TripDetailsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />

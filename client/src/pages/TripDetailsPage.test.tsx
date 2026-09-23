@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { TripDetailsPage } from './TripDetailsPage'
 
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
+jest.mock('../components/MapboxMap', () => ({ MapboxMap: ({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) =>
+  <div data-testid="trip-map-selection">{selectedId}<button onClick={() => onSelect('item-a')}>Select first marker</button></div> }))
 const session = { access_token: 'test-token', user: { id: 'user-a' } } as unknown as Session
 
 describe('trip details', () => {
@@ -43,5 +45,25 @@ describe('trip details', () => {
     expect(screen.getByText('09:30 · 90 min')).toBeInTheDocument()
     expect(screen.getByText('Book tickets')).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/trip-days/day-a/items', expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) })))
+  })
+
+  it('focuses a place backed itinerary stop from its card on the map', async () => {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
+    global.fetch = jest.fn().mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () =>
+      url.includes('/favorites') ? { favorites: [], hasMore: false } : {
+        trip: { id: 'trip-a', title: 'Barcelona', destination_name: 'Barcelona', destination_country: 'Spain', destination_timezone: 'Europe/Madrid', start_date: '2026-10-01', end_date: '2026-10-04', status: 'draft', revision: 2 },
+        days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [
+          { id: 'item-a', title: 'Park Guell', position: 0, start_time: null, duration_minutes: null, notes: null, place_provider: 'geoapify', place_address: 'Barcelona', place_latitude: 41.4145, place_longitude: 2.1527 },
+          { id: 'item-b', title: 'Sagrada Familia', position: 1, start_time: null, duration_minutes: null, notes: null, place_provider: 'geoapify', place_address: 'Barcelona', place_latitude: 41.4036, place_longitude: 2.1744 },
+        ] }],
+      } }))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
+    const viewButtons = screen.getAllByRole('button', { name: 'View on map' })
+    fireEvent.click(viewButtons[1])
+    expect(await screen.findByTestId('trip-map-selection')).toHaveTextContent('item-b')
+    fireEvent.click(screen.getByRole('button', { name: 'Select first marker' }))
+    expect(screen.getByTestId('trip-map-selection')).toHaveTextContent('item-a')
   })
 })

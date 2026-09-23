@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
-import { apiUrl } from './api'
+import { apiUrl } from '../lib/api'
 
 export async function authenticatedRequest<T>(session: Session, path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${apiUrl}${path}`, {

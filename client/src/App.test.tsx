@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 
 jest.mock('./lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
+jest.mock('./lib/mapbox-config', () => ({ mapboxToken: '' }))
+jest.mock('./components/MapboxMap', () => ({ MapboxMap: () => <div>Map setup pending</div> }))
 
 jest.mock('./lib/supabase', () => ({
   supabase: { auth: {
@@ -34,23 +36,19 @@ describe('App shell', () => {
 
     expect(screen.getByRole('searchbox', { name: /search destinations/i })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Barcelona Spain' })).toBeInTheDocument()
-    expect(screen.getByText(/real places and routes arrive later/i)).toBeInTheDocument()
+    expect(screen.getByText(/Real nearby places/)).toBeInTheDocument()
     expect(screen.getByText(/Live AI suggestions arrive in a later phase/i)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Recommended places/i })).toBeInTheDocument()
   })
 
-  it('filters sample map markers and opens a place preview', async () => {
+  it('offers real place categories and a clear map setup state', async () => {
     renderApp()
-    await screen.findByRole('group', { name: /filter sample places/i })
-    const filters = screen.getByRole('group', { name: /filter sample places/i })
+    await screen.findByRole('group', { name: /filter nearby places/i })
+    const filters = screen.getByRole('group', { name: /filter nearby places/i })
 
-    fireEvent.click(within(filters).getByRole('button', { name: 'Food & Drink' }))
-    expect(within(filters).getByRole('button', { name: 'Food & Drink' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Show Lunch stop sample place' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Show Park Güell sample place' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show Lunch stop sample place' }))
-    expect(screen.getByRole('button', { name: 'Close place preview' })).toBeInTheDocument()
+    fireEvent.click(within(filters).getByRole('button', { name: 'restaurants' }))
+    expect(within(filters).getByRole('button', { name: 'restaurants' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Map setup pending')).toBeInTheDocument()
   })
 
   it('opens and closes the mobile navigation menu', async () => {

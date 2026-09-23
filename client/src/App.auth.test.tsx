@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 
 jest.mock('./lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
+jest.mock('./lib/mapbox-config', () => ({ mapboxToken: '' }))
+jest.mock('./components/MapboxMap', () => ({ MapboxMap: () => <div>Map setup pending</div> }))
 jest.mock('./lib/supabase', () => ({
   supabase: { auth: {
     getSession: async () => ({ data: { session: null } }),

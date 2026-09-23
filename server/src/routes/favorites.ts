@@ -1,9 +1,9 @@
 import { Router, type Response } from 'express'
 import { z } from 'zod'
-import { requireAuth, type AuthContext } from './auth'
-import { sendError } from './errors'
-import { deleteFavorite, FavoriteServiceError, listFavorites, saveFavorite } from './favorite-service'
-import { PlaceProviderError } from './place-service'
+import { requireAuth, type AuthContext } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
+import { deleteFavorite, FavoriteServiceError, listFavorites, saveFavorite } from '../services/favorite-service'
+import { PlaceProviderError } from '../services/place-service'
 
 const page = z.coerce.number().int().min(1).max(100)
 const id = z.string().uuid()

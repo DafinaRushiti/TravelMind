@@ -2,13 +2,13 @@ import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Link, useParams } from 'react-router-dom'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { tripRequest, type Trip } from './TripsPage'
-import { authenticatedRequest } from '../lib/authenticated-api'
-import type { MapPlace } from './MapboxMap'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { tripRequest, type Trip } from '../services/trips'
+import { authenticatedRequest } from '../services/authenticated-api'
+import type { MapPlace } from '../components/MapboxMap'
 
-const MapboxMap = lazy(() => import('./MapboxMap').then(module => ({ default: module.MapboxMap })))
+const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
 interface TripItem { id: string; title: string; position: number; start_time: string | null; duration_minutes: number | null; notes: string | null; place_provider: string | null; place_address: string | null; place_latitude: number | null; place_longitude: number | null }
 interface TripDay { id: string; date: string; day_number: number; items: TripItem[] }
 interface Itinerary { trip: Trip; days: TripDay[] }

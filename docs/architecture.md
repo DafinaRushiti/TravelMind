@@ -53,6 +53,31 @@ The backend validates inputs with Zod, checks authorization, invokes external sy
 
 Keep domain logic inside feature or service boundaries. Do not introduce microservices, repository abstractions, dependency-injection frameworks, GraphQL, Redis, or other infrastructure unless a later requirement justifies it.
 
+## Source layout
+
+The folders reflect responsibilities already used in the application:
+
+```text
+server/src/
+  app.ts, index.ts          Express wiring and startup
+  config/                   Startup configuration and its tests
+  middleware/               Authentication, request IDs, and HTTP errors
+  routes/                   Express endpoints, request validation, status codes
+  services/                 Trip, itinerary, favorite, and provider operations
+  db-tests/                 Local database and RLS integration tests
+
+client/src/
+  App.tsx, main.tsx         Routing and startup
+  pages/                    Route-level screens and their tests
+  components/               Shared UI, including MapboxMap and shadcn/ui
+  layouts/                  Shared page layout
+  services/                 Authenticated API calls and shared trip/profile/place contracts
+  lib/                      Small configuration and utility modules
+  test/                     Jest setup
+```
+
+`app.ts` mounts route modules. Routes call services and middleware; services do not import routes. Route-local Zod schemas stay beside the handler until they are genuinely shared. React pages compose shared components and call services for application data; Supabase Auth uses the configured browser SDK. Pages do not import other pages for shared types or requests, and shared components do not depend on pages. Keep tests beside the code they cover, except database integration tests in `server/src/db-tests`. Add a new folder only when actual code needs a distinct responsibility; Express routes already serve as the controller layer.
+
 ## Data ownership and security
 
 Supabase Row Level Security must be enabled and tested. Users may access only their own data or data explicitly shared with them. The service-role key must never appear in frontend code.

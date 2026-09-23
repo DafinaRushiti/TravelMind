@@ -1,6 +1,6 @@
 import 'dotenv/config'
 import { app } from './app'
-import { readConfig } from './config'
+import { readConfig } from './config/config'
 
 const { PORT: port } = readConfig()
 

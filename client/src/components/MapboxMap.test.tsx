@@ -1,0 +1,45 @@
+import { fireEvent, render } from '@testing-library/react'
+import mapboxgl from 'mapbox-gl'
+import { MapboxMap, type MapPlace } from './MapboxMap'
+
+jest.mock('../lib/mapbox-config', () => ({ mapboxToken: 'pk.test' }))
+jest.mock('mapbox-gl', () => ({
+  __esModule: true,
+  default: {
+    Map: jest.fn().mockImplementation(() => ({
+      addControl: jest.fn(), on: jest.fn(), getCenter: jest.fn(() => ({ lng: 2.18, lat: 41.4 })),
+      getZoom: jest.fn(() => 12), flyTo: jest.fn(), resize: jest.fn(), remove: jest.fn(),
+    })),
+    NavigationControl: jest.fn(),
+    Marker: jest.fn().mockImplementation(({ element }: { element: HTMLElement }) => ({
+      getElement: () => element, setLngLat: jest.fn().mockReturnThis(),
+      addTo: jest.fn().mockReturnThis(), remove: jest.fn(),
+    })),
+    Popup: jest.fn().mockImplementation(() => ({
+      setLngLat: jest.fn().mockReturnThis(), setDOMContent: jest.fn().mockReturnThis(),
+      addTo: jest.fn().mockReturnThis(), remove: jest.fn(),
+    })),
+  },
+}))
+
+const places: MapPlace[] = [{ id: 'poi-1', name: 'Sagrada Familia', longitude: 2.1744, latitude: 41.4036 }]
+
+it('connects Mapbox markers, map movement, selection, popup, and cleanup', () => {
+  const onSelect = jest.fn()
+  const onCenterChange = jest.fn()
+  const { rerender, unmount } = render(<MapboxMap center={[2.17, 41.39]} places={places} selectedId={null} onSelect={onSelect} onCenterChange={onCenterChange} />)
+  expect(mapboxgl.Map).toHaveBeenCalledWith(expect.objectContaining({ style: 'mapbox://styles/mapbox/streets-v12', center: [2.17, 41.39] }))
+  const map = jest.mocked(mapboxgl.Map).mock.results[0].value as mapboxgl.Map
+  const marker = jest.mocked(mapboxgl.Marker).mock.results[0].value as mapboxgl.Marker
+  fireEvent.click(marker.getElement())
+  expect(onSelect).toHaveBeenCalledWith('poi-1')
+  const moveEnd = jest.mocked(map.on).mock.calls.find(([event]) => event === 'moveend')?.[1] as (() => void) | undefined
+  moveEnd?.()
+  expect(onCenterChange).toHaveBeenCalledWith([2.18, 41.4])
+
+  rerender(<MapboxMap center={[2.17, 41.39]} places={places} selectedId="poi-1" onSelect={onSelect} onCenterChange={onCenterChange} />)
+  expect(mapboxgl.Popup).toHaveBeenCalledTimes(1)
+  expect(map.flyTo).toHaveBeenCalledWith({ center: [2.1744, 41.4036], zoom: 14 })
+  unmount()
+  expect(map.remove).toHaveBeenCalledTimes(1)
+})

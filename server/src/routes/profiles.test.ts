@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { createClient } from '@supabase/supabase-js'
-import { app } from './app'
+import { app } from '../app'
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn() }))
 const mockCreateClient = jest.mocked(createClient)

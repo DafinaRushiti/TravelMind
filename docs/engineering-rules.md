@@ -9,6 +9,7 @@
 - Do not create placeholder behavior that appears complete.
 - Clearly label mock data.
 - Prefer direct, understandable solutions suitable for a diploma project.
+- Place new code in the existing responsibility folders documented in `docs/architecture.md`; keep related tests beside it. Do not create empty placeholder directories.
 
 ## TypeScript and validation
 

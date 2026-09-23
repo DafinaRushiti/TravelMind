@@ -1,8 +1,8 @@
 import { Router, type Response } from 'express'
 import { z } from 'zod'
-import { requireAuth, type AuthContext } from './auth'
-import { sendError } from './errors'
-import { createTrip, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from './trip-service'
+import { requireAuth, type AuthContext } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
+import { createTrip, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T00:00:00Z`)

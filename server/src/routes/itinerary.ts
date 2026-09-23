@@ -1,10 +1,10 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth, type AuthContext } from './auth'
-import { sendError } from './errors'
-import { addPlaceToDay, createDay, createItem, deleteDay, deleteItem, getItinerary, moveItem, updateDay, updateItem } from './itinerary-service'
+import { requireAuth, type AuthContext } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
+import { addPlaceToDay, createDay, createItem, deleteDay, deleteItem, getItinerary, moveItem, updateDay, updateItem } from '../services/itinerary-service'
 import { tripError } from './trips'
-import { PlaceProviderError } from './place-service'
+import { PlaceProviderError } from '../services/place-service'
 
 const id = z.string().uuid()
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {

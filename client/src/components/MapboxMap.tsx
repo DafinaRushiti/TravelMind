@@ -5,9 +5,9 @@ import { mapboxToken } from '../lib/mapbox-config'
 
 export interface MapPlace { id: string; name: string; longitude: number; latitude: number }
 
-export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange }: {
+export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, visible = true }: {
   center: [number, number]; places: MapPlace[]; selectedId: string | null;
-  onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void;
+  onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void; visible?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
@@ -27,6 +27,12 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
   }, [])
 
   useEffect(() => { mapRef.current?.flyTo({ center, zoom: 12 }) }, [center[0], center[1]])
+
+  useEffect(() => {
+    if (!visible) return
+    const frame = requestAnimationFrame(() => mapRef.current?.resize())
+    return () => cancelAnimationFrame(frame)
+  }, [visible])
 
   useEffect(() => {
     const map = mapRef.current

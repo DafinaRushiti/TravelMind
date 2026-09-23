@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fetchProvider } from './provider-request'
 
 export const propertiesSchema = z.object({
   place_id: z.string().min(1).max(512), name: z.string().min(1).max(200).optional(), lat: z.number().finite().min(-90).max(90), lon: z.number().finite().min(-180).max(180),
@@ -26,7 +27,7 @@ export async function searchPlaces(lon: number, lat: number, category: PlaceCate
   url.searchParams.set('limit', '20')
   url.searchParams.set('apiKey', key)
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const response = await fetchProvider(url)
     if (!response.ok) throw new PlaceProviderError('UNAVAILABLE')
     const parsed = responseSchema.safeParse(await response.json() as unknown)
     if (!parsed.success) throw new PlaceProviderError('UNAVAILABLE')
@@ -49,7 +50,7 @@ export async function getPlaceDetails(placeId: string) {
   url.searchParams.set('apiKey', key)
   let body: unknown
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const response = await fetchProvider(url)
     if (!response.ok) throw new PlaceProviderError('UNAVAILABLE')
     body = await response.json() as unknown
   } catch { throw new PlaceProviderError('UNAVAILABLE') }

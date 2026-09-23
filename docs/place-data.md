@@ -1,6 +1,6 @@
 # Place data and persistence decision
 
-Status: Geoapify Free selected for saved POIs on 2026-09-23 in [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md). Authenticated POI and Mapbox destination searches, Explore, owner-scoped saved places, and verified place-backed itinerary stops are implemented. Full browser-map verification and map/itinerary selection polish remain Phase 5 work. Recheck current terms before public deployment.
+Status: Geoapify Free selected for saved POIs on 2026-09-23 in [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md). Authenticated POI and Mapbox destination searches, dashboard and Explore maps, owner-scoped saved places, and verified place-backed itinerary stops are implemented. Map selection passes mocked tests; a signed-in browser smoke check of live tiles remains for product polish. Recheck current terms before public deployment.
 
 ## Verified provider behavior
 
@@ -30,17 +30,17 @@ Coverage sample on 2026-09-23 used the user's server-only key, six Places API se
 
 These counts hit the query limit, so they show usable sample coverage, **not** exhaustive place counts or a quality/ranking guarantee. Names in the first results ranged from landmarks/memorials to small local venues. A sampled response included `place_id`, `name`, `lat`, `lon`, `categories`, address fields, and `datasource.sourcename=openstreetmap`. Store only the fields needed for the feature, plus provenance and retrieval time; do not store raw `details` payloads by default. Attribution to both OpenStreetMap and Geoapify is required on the free plan. The user approved the free-first choice; see ADR 0004.
 
-The P5-T8 evaluation is complete. Trip-itinerary place linkage and further map integration remain in Phase 5. No paid subscription is selected.
+The P5-T8 evaluation and the Phase 5 place linkage are complete. No paid subscription is selected.
 
 Save verification uses the Geoapify Places `place_id` as the persisted external ID and queries Place Details with that ID. A live sample on 2026-09-23 found that the returned `details` feature can carry a different `place_id` even when its name and coordinates match the searched place. Therefore, the backend validates the returned named details feature but does not require its `place_id` to equal the lookup ID; it keeps the original Places ID for later lookups and deduplication.
 
-The Phase 5 destination endpoint uses temporary Mapbox Geocoding v6 city results; it does not persist them. Connect it only when the browser map is ready, because Mapbox's geocoding terms require results to be used with a Mapbox map. The server's `MAPBOX_ACCESS_TOKEN` is separate from the browser token: Mapbox URL-restricted tokens rely on a browser referrer and generally cannot be used from a server process. The browser map will use a public token in `VITE_MAPBOX_ACCESS_TOKEN`; local development must allow `http://localhost:5173` if that token is URL-restricted. Sources: [Mapbox Geocoding API](https://docs.mapbox.com/api/search/geocoding/) and [token URL restrictions](https://docs.mapbox.com/accounts/guides/tokens/).
+The Phase 5 destination endpoint uses temporary Mapbox Geocoding v6 city results; it does not persist them. Explore displays them alongside a Mapbox map, as required by Mapbox's geocoding terms. The server's `MAPBOX_ACCESS_TOKEN` is separate from the browser token: Mapbox URL-restricted tokens rely on a browser referrer and generally cannot be used from a server process. The browser map uses a public token in `VITE_MAPBOX_ACCESS_TOKEN`; local development must allow `http://localhost:5173` if that token is URL-restricted. Sources: [Mapbox Geocoding API](https://docs.mapbox.com/api/search/geocoding/) and [token URL restrictions](https://docs.mapbox.com/accounts/guides/tokens/).
 
 ## Implementation boundary
 
 Keep Mapbox for maps and routing as planned. For persisted destination city/address results from Mapbox, use eligible permanent geocoding and record provenance. Do not treat temporary Mapbox Search Box POIs as saved-place data.
 
-Geoapify Free is the selected saved-POI provider under ADR 0004. Mapbox remains the map/routing provider. Finalize only the narrow stored fields recorded in that decision; provider API and UI integration remain Phase 5 work.
+Geoapify Free is the selected saved-POI provider under ADR 0004. Mapbox remains the map/routing provider. Only the narrow stored fields recorded in that decision are persisted.
 
 The original `trip_items` and `favorites` place fields are provisional. Use the narrow Geoapify fields and attribution in ADR 0004; do not assume a Mapbox Search Box ID, re-fetch, or copied text avoids Mapbox's storage restrictions. Avoid durable provider payload logs.
 

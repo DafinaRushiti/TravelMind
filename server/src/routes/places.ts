@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth } from './auth'
-import { sendError } from './errors'
-import { PlaceProviderError, searchPlaces } from './place-service'
+import { requireAuth } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
+import { PlaceProviderError, searchPlaces } from '../services/place-service'
 
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),

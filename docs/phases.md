@@ -65,18 +65,18 @@ Complete this evaluation before finalizing provider-derived fields in P3-T10 and
 - [x] **P4-T8** Implement atomic multi-row edits and trip revision checks, including rollback and stale-edit tests.
 - [x] **P4-T9** Apply query invalidation, account-cache isolation, and bounded list contracts.
 
-## Phase 5 - Mapbox places and maps
+## Phase 5 - Mapbox places and maps — complete
 
 Use the provider decision recorded by prerequisite P5-T8 above; it must be complete before saved-place implementation in P5-T5.
 
-- [ ] **P5-T1** Replace the map placeholder with Mapbox GL JS.
+- [x] **P5-T1** Replace the map placeholder with Mapbox GL JS.
 - [x] **P5-T2** Implement destination and place search.
-- [ ] **P5-T3** Implement markers, selection, focus, and place popups.
-- [ ] **P5-T4** Connect place cards and itinerary items to map selection.
+- [x] **P5-T3** Implement markers, selection, focus, and place popups.
+- [x] **P5-T4** Connect place cards and itinerary items to map selection.
 - [x] **P5-T5** Support saving and adding real places through backend services.
-- [ ] **P5-T6** Add Mapbox integration tests with external calls mocked.
+- [x] **P5-T6** Add Mapbox integration tests with external calls mocked.
 - [x] **P5-T7** Update `docs/api.md` with the implemented place contracts.
-- [ ] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
+- [x] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
 
 ## Phase 6 - Routing
 

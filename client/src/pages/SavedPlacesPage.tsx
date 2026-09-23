@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Link } from 'react-router-dom'
-import { authenticatedRequest } from '../lib/authenticated-api'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { authenticatedRequest } from '../services/authenticated-api'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 
 interface Favorite {
   id: string; external_place_id: string; name: string; latitude: number; longitude: number;

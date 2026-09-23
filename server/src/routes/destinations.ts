@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth } from './auth'
-import { sendError } from './errors'
-import { DestinationProviderError, searchDestinations } from './destination-service'
+import { requireAuth } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
+import { DestinationProviderError, searchDestinations } from '../services/destination-service'
 
 const querySchema = z.object({ q: z.string().trim().min(3).max(100) }).strict()
 export const destinationsRouter = Router()

@@ -1,0 +1,26 @@
+import type { Session } from '@supabase/supabase-js'
+import { apiUrl } from '../lib/api'
+
+export type TripStatus = 'draft' | 'upcoming' | 'active' | 'completed'
+
+export interface Trip {
+  id: string; title: string; destination_name: string; destination_country: string | null;
+  destination_timezone: string; start_date: string; end_date: string;
+  status: TripStatus; revision: number;
+}
+
+export async function tripRequest<T>(session: Session, path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`${apiUrl}${path}`, {
+    ...options,
+    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json', ...options?.headers },
+  })
+  if (!response.ok) {
+    let message = 'Could not complete the trip request. Please try again.'
+    try {
+      const body = await response.json() as { error?: { message?: string } }
+      if (body.error?.message) message = body.error.message
+    } catch { /* Use the safe fallback above. */ }
+    throw new Error(message)
+  }
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}

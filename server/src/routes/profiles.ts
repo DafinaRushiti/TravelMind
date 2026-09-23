@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth, type AuthContext } from './auth'
-import { sendError } from './errors'
+import { requireAuth, type AuthContext } from '../middleware/auth'
+import { sendError } from '../middleware/errors'
 
 const updateProfile = z.object({ full_name: z.string().trim().max(120) }).strict()
 export const profilesRouter = Router()

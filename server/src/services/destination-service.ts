@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fetchProvider } from './provider-request'
 
 const responseSchema = z.object({ features: z.array(z.object({
   properties: z.object({
@@ -23,7 +24,7 @@ export async function searchDestinations(query: string) {
   url.searchParams.set('limit', '5')
   url.searchParams.set('access_token', key)
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const response = await fetchProvider(url)
     if (!response.ok) throw new DestinationProviderError('UNAVAILABLE')
     const parsed = responseSchema.safeParse(await response.json() as unknown)
     if (!parsed.success) throw new DestinationProviderError('UNAVAILABLE')

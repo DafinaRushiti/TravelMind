@@ -1,12 +1,12 @@
 import cors from 'cors'
 import express from 'express'
-import { profilesRouter } from './profiles'
-import { handleError, notFound, requestId } from './errors'
-import { tripsRouter } from './trips'
-import { itineraryRouter } from './itinerary'
-import { placesRouter } from './places'
-import { destinationsRouter } from './destinations'
-import { favoritesRouter } from './favorites'
+import { profilesRouter } from './routes/profiles'
+import { handleError, notFound, requestId } from './middleware/errors'
+import { tripsRouter } from './routes/trips'
+import { itineraryRouter } from './routes/itinerary'
+import { placesRouter } from './routes/places'
+import { destinationsRouter } from './routes/destinations'
+import { favoritesRouter } from './routes/favorites'
 
 export const app = express()
 

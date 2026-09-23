@@ -5,6 +5,8 @@ Before changing the project, read `docs/PROJECT.md`, inspect the codebase, and c
 ## Core rules
 
 - Keep the architecture simple; implement only the requested scope.
+- Put Express handlers in `server/src/routes`, cross-cutting request handling in `server/src/middleware`, and business/provider operations in `server/src/services`. Put routed React screens in `client/src/pages`, shared UI in `client/src/components`, and shared API calls in `client/src/services`. Keep related tests beside the code.
+- Follow `docs/architecture.md` for import boundaries. Do not add empty scaffold folders or a second controller layer without a concrete need.
 - Build every UI screen for mobile, tablet, and desktop; use `docs/ui-design.md` for responsive guidance.
 - Preserve working behavior, use TypeScript, avoid `any`, and add focused Jest tests.
 - Keep secrets and OpenRouter requests on the backend.

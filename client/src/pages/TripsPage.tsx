@@ -2,37 +2,15 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Link } from 'react-router-dom'
-import { apiUrl } from '../lib/api'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { tripRequest, type Trip, type TripStatus } from '../services/trips'
 
-type TripStatus = 'draft' | 'upcoming' | 'active' | 'completed'
-export interface Trip {
-  id: string; title: string; destination_name: string; destination_country: string | null;
-  destination_timezone: string; start_date: string; end_date: string;
-  status: TripStatus; revision: number;
-}
 interface TripFields {
   title: string; destination_name: string; destination_country: string;
   destination_timezone: string; start_date: string; end_date: string; status: TripStatus;
 }
 const emptyFields: TripFields = { title: '', destination_name: '', destination_country: '', destination_timezone: '', start_date: '', end_date: '', status: 'draft' }
-
-export async function tripRequest<T>(session: Session, path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiUrl}${path}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json', ...options?.headers },
-  })
-  if (!response.ok) {
-    let message = 'Could not complete the trip request. Please try again.'
-    try {
-      const body = await response.json() as { error?: { message?: string } }
-      if (body.error?.message) message = body.error.message
-    } catch { /* Use the safe fallback above. */ }
-    throw new Error(message)
-  }
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>
-}
 
 export function TripsPage({ session }: { session: Session }) {
   const queryClient = useQueryClient()

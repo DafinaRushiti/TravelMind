@@ -1,12 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { MapboxMap } from './MapboxMap'
-import { apiUrl } from '../lib/api'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { MapboxMap } from '../components/MapboxMap'
 import { mapboxToken } from '../lib/mapbox-config'
-import { authenticatedRequest } from '../lib/authenticated-api'
+import { authenticatedRequest } from '../services/authenticated-api'
+import { searchRequest } from '../services/place-search'
 
 interface Destination { id: string; name: string; country: string | null; longitude: number; latitude: number }
 interface Coordinates { longitude: number; latitude: number }
@@ -14,30 +14,31 @@ interface Place { id: string; name: string; latitude: number; longitude: number;
 type Category = 'sights' | 'restaurants' | 'cafes' | 'parks'
 const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks']
 
-async function get<T>(session: Session, path: string): Promise<T> {
-  const response = await fetch(`${apiUrl}${path}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
-  if (!response.ok) {
-    let message = 'Search is unavailable. Try again shortly.'
-    try {
-      const body = await response.json() as { error?: { message?: string } }
-      if (body.error?.message) message = body.error.message
-    } catch { /* Keep the safe fallback. */ }
-    throw new Error(message)
-  }
-  return response.json() as Promise<T>
-}
-
 export function ExplorePage({ session }: { session: Session }) {
   const queryClient = useQueryClient()
+  const destinationRequest = useRef<AbortController | null>(null)
+  const placeRequest = useRef<AbortController | null>(null)
   const [query, setQuery] = useState('')
   const [destination, setDestination] = useState<Destination | null>(null)
   const [mapCenter, setMapCenter] = useState<[number, number]>([2.1734, 41.3851])
   const [searchedCenter, setSearchedCenter] = useState<Coordinates | null>(null)
   const [category, setCategory] = useState<Category>('sights')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mobileView, setMobileView] = useState<'results' | 'map'>('map')
   const [savedMessage, setSavedMessage] = useState('')
-  const destinations = useMutation({ mutationFn: (text: string) => get<{ destinations: Destination[] }>(session, `/api/destinations/search?q=${encodeURIComponent(text)}`) })
-  const places = useMutation({ mutationFn: ({ center, kind }: { center: Coordinates; kind: Category }) => get<{ places: Place[] }>(session, `/api/places/search?lon=${center.longitude}&lat=${center.latitude}&category=${kind}`) })
+  useEffect(() => () => { destinationRequest.current?.abort(); placeRequest.current?.abort() }, [])
+  const destinations = useMutation({ mutationFn: (text: string) => {
+    destinationRequest.current?.abort()
+    const controller = new AbortController()
+    destinationRequest.current = controller
+    return searchRequest<{ destinations: Destination[] }>(session, `/api/destinations/search?q=${encodeURIComponent(text)}`, controller.signal)
+  } })
+  const places = useMutation({ mutationFn: ({ center, kind }: { center: Coordinates; kind: Category }) => {
+    placeRequest.current?.abort()
+    const controller = new AbortController()
+    placeRequest.current = controller
+    return searchRequest<{ places: Place[] }>(session, `/api/places/search?lon=${center.longitude}&lat=${center.latitude}&category=${kind}`, controller.signal)
+  } })
   const save = useMutation({
     mutationFn: (placeId: string) => authenticatedRequest<{ favorite: { id: string } }>(session, '/api/favorites', { method: 'POST', body: JSON.stringify({ place_id: placeId }) }),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['favorites', session.user.id] }); setSavedMessage('Place saved to your collection.') },
@@ -47,6 +48,7 @@ export function ExplorePage({ session }: { session: Session }) {
     if (query.trim().length >= 3 && mapboxToken) destinations.mutate(query.trim())
   }
   function choose(next: Destination) {
+    destinationRequest.current?.abort()
     setDestination(next)
     setMapCenter([next.longitude, next.latitude])
     setSearchedCenter(next)
@@ -79,12 +81,13 @@ export function ExplorePage({ session }: { session: Session }) {
     <div className="flex flex-wrap gap-2" role="group" aria-label="Place category">{categories.map(value => <Button key={value} type="button" variant={category === value ? 'secondary' : 'outline'} aria-pressed={category === value} onClick={() => chooseCategory(value)} className="capitalize">{value}</Button>)}</div>
     {savedMessage && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{savedMessage}</p>}
     {save.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{save.error.message}</p>}
+    <div className="flex gap-2 lg:hidden" role="group" aria-label="Explore view"><Button type="button" variant={mobileView === 'map' ? 'secondary' : 'outline'} aria-pressed={mobileView === 'map'} onClick={() => setMobileView('map')}>Map</Button><Button type="button" variant={mobileView === 'results' ? 'secondary' : 'outline'} aria-pressed={mobileView === 'results'} onClick={() => setMobileView('results')}>Results ({results.length})</Button></div>
     <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
-      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4" aria-label="Place results"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold text-slate-950">{searchedCenter ? 'Places in this area' : 'Discover places'}</h2><span className="text-sm text-slate-500">{results.length} results</span></div>
-        {!searchedCenter ? <p className="rounded-xl bg-slate-50 p-5 text-slate-600">Move the map and select “Search this map area,” or search for a city.</p> : places.isPending ? <p role="status" className="p-5 text-slate-600">Finding places…</p> : places.isError ? <div role="alert" className="p-5 text-red-700">{places.error.message} <Button variant="outline" onClick={() => places.mutate({ center: searchedCenter, kind: category })}>Try again</Button></div> : results.length === 0 ? <p className="p-5 text-slate-600">No {category} found nearby. Try another category.</p> : <ul className="max-h-[640px] space-y-2 overflow-y-auto">{results.map(place => <li key={place.id}><button type="button" onClick={() => setSelectedId(place.id)} aria-pressed={selectedId === place.id} className={`w-full rounded-xl border p-4 text-left transition-colors ${selectedId === place.id ? 'border-teal-600 bg-teal-50' : 'border-slate-200 hover:bg-slate-50'}`}><span className="font-semibold text-slate-950">{place.name}</span><span className="mt-1 block text-sm text-slate-600">{place.address ?? 'Address not available'}</span><span className="mt-2 block text-xs text-slate-500">{place.category}</span></button></li>)}</ul>}
+      <section className={`${mobileView === 'results' ? 'block' : 'hidden'} min-w-0 rounded-2xl border border-slate-200 bg-white p-4 lg:block`} aria-label="Place results"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold text-slate-950">{searchedCenter ? 'Places in this area' : 'Discover places'}</h2><span className="text-sm text-slate-500">{results.length} results</span></div>
+        {!searchedCenter ? <p className="rounded-xl bg-slate-50 p-5 text-slate-600">Move the map and select “Search this map area,” or search for a city.</p> : places.isPending ? <p role="status" className="p-5 text-slate-600">Finding places…</p> : places.isError ? <div role="alert" className="p-5 text-red-700">{places.error.message} <Button variant="outline" onClick={() => places.mutate({ center: searchedCenter, kind: category })}>Try again</Button></div> : results.length === 0 ? <p className="p-5 text-slate-600">No {category} found nearby. Try another category.</p> : <ul className="max-h-[640px] space-y-2 overflow-y-auto">{results.map(place => <li key={place.id}><button type="button" onClick={() => { setSelectedId(place.id); setMobileView('map') }} aria-pressed={selectedId === place.id} className={`w-full rounded-xl border p-4 text-left transition-colors ${selectedId === place.id ? 'border-teal-600 bg-teal-50' : 'border-slate-200 hover:bg-slate-50'}`}><span className="font-semibold text-slate-950">{place.name}</span><span className="mt-1 block text-sm text-slate-600">{place.address ?? 'Address not available'}</span><span className="mt-2 block text-xs text-slate-500">{place.category}</span></button></li>)}</ul>}
       </section>
-      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Explore map"><div className="h-[360px] sm:h-[480px] lg:h-[640px]"><MapboxMap center={center} places={results} selectedId={selectedId} onSelect={setSelectedId} onCenterChange={setMapCenter} /></div>{selected && <div className="border-t border-slate-200 p-4"><h3 className="font-semibold text-slate-950">{selected.name}</h3><p className="text-sm text-slate-600">{selected.address ?? 'Address not available'}</p><Button type="button" className="mt-3 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={save.isPending} onClick={() => { setSavedMessage(''); save.mutate(selected.id) }}>{save.isPending ? 'Saving…' : 'Save place'}</Button></div>}</section>
+      <section className={`${mobileView === 'map' ? 'block' : 'hidden'} min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:block`} aria-label="Explore map"><div className="h-[360px] sm:h-[480px] lg:h-[640px]"><MapboxMap center={center} places={results} selectedId={selectedId} onSelect={setSelectedId} onCenterChange={setMapCenter} visible={mobileView === 'map'} /></div>{selected && <div className="border-t border-slate-200 p-4"><h3 className="font-semibold text-slate-950">{selected.name}</h3><p className="text-sm text-slate-600">{selected.address ?? 'Address not available'}</p><Button type="button" className="mt-3 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={save.isPending} onClick={() => { setSavedMessage(''); save.mutate(selected.id) }}>{save.isPending ? 'Saving…' : 'Save place'}</Button></div>}</section>
     </div>
-    {searchedCenter && <p className="text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map tiles: © Mapbox. Adding places to trips comes next.</p>}
+    {searchedCenter && <p className="text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map tiles: © Mapbox. Add saved places to a trip from its details page.</p>}
   </div>
 }

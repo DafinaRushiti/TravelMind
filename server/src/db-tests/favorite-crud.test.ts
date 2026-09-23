@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { app } from '../app'
-import { getPlaceDetails } from '../place-service'
+import { getPlaceDetails } from '../services/place-service'
 
-jest.mock('../place-service', () => {
-  const actual = jest.requireActual('../place-service') as typeof import('../place-service')
+jest.mock('../services/place-service', () => {
+  const actual = jest.requireActual('../services/place-service') as typeof import('../services/place-service')
   return { ...actual, getPlaceDetails: jest.fn() }
 })
 

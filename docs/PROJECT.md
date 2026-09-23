@@ -7,7 +7,7 @@
 - Jest testing in both workspaces
 - `GET /api/health` as the initial server endpoint
 
-Phase 3's profile, trip-planning, and Geoapify-favorites tables are in place with constraints and RLS; all three migrations passed local replay/tests and were applied to hosted TravelMind on 2026-09-23. Direct table writes to trips, days, items, and favorites remain closed to ordinary users. Client-side Supabase authentication and protected routes work; the user confirmed hosted signup, email confirmation, and login. The profile page and Express profile endpoints pass local real-token tests. Geoapify Free is selected for saved POIs under ADR 0004, while Mapbox remains for maps/routing. Phase 4 trip and itinerary CRUD, local visit times/durations/notes, and atomic item moving/reordering work through Express and locally tested database RPCs; all Phase 4 migrations are applied to hosted TravelMind. Phase 5 has authenticated destination/POI searches, an Explore screen with a code-split Mapbox map, owner-scoped saved places, and verified place-backed itinerary stops. Both Mapbox tokens are present locally and a backend city lookup succeeded; a browser-map smoke test and map/itinerary interaction polish remain. OpenRouter and AI are not implemented yet.
+Phase 3's profile, trip-planning, and Geoapify-favorites tables are in place with constraints and RLS; all three migrations passed local replay/tests and were applied to hosted TravelMind on 2026-09-23. Direct table writes to trips, days, items, and favorites remain closed to ordinary users. Client-side Supabase authentication and protected routes work; the user confirmed hosted signup, email confirmation, and login. The profile page and Express profile endpoints pass local real-token tests. Geoapify Free is selected for saved POIs under ADR 0004, while Mapbox remains for maps/routing. Phase 4 trip and itinerary CRUD, local visit times/durations/notes, and atomic item moving/reordering work through Express and locally tested database RPCs; all Phase 4 migrations are applied to hosted TravelMind. Phase 5 includes authenticated destination/POI searches, live Mapbox maps on the dashboard, Explore, and trip details, owner-scoped saved places, and verified place-backed itinerary stops. Mapbox interaction and provider failure behavior pass mocked tests; a signed-in browser smoke check of real map rendering remains for product polish. OpenRouter and AI are not implemented yet.
 
 ## Root commands
 
@@ -35,6 +35,8 @@ To add a needed primitive, run `npx shadcn@latest add <component>` from `client`
 ## Development workflow
 
 Work in small increments, run `npm test` and `npm run build`, then usually commit and push the verified change. Repository-changing Git actions are performed when explicitly requested.
+
+Source layout and import direction are documented in `docs/architecture.md`: server routes, middleware, services, and config; client pages, shared components, layouts, services, and lib. Add files to those existing responsibilities instead of placing new endpoints and screens at the `src` root.
 
 ## Dependency layout
 

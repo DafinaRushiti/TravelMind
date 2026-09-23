@@ -5,6 +5,8 @@ import type { Session } from '@supabase/supabase-js'
 import App from './App'
 
 jest.mock('./lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
+jest.mock('./lib/mapbox-config', () => ({ mapboxToken: '' }))
+jest.mock('./components/MapboxMap', () => ({ MapboxMap: () => <div>Map setup pending</div> }))
 let authChanged: ((_event: string, session: Session | null) => void) | undefined
 jest.mock('./lib/supabase', () => ({ supabase: { auth: {
   getSession: async () => ({ data: { session: { user: { id: 'user-a' } } } }),

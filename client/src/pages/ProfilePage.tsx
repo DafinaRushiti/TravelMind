@@ -1,11 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link } from 'react-router-dom'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { apiUrl } from '../lib/api'
-
-interface Profile { id: string; full_name: string }
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { loadProfile, saveProfile } from '../services/profile'
 
 export function ProfilePage({ session }: { session: Session }) {
   const [name, setName] = useState('')
@@ -15,28 +13,19 @@ export function ProfilePage({ session }: { session: Session }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`${apiUrl}/api/profile`, { headers: { Authorization: `Bearer ${session.access_token}` }, signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error('Could not load your profile. Check that the API is running and the profiles migration is deployed.')
-        return response.json() as Promise<{ profile: Profile | null }>
-      })
+    loadProfile(session, controller.signal)
       .then(data => setName(data.profile?.full_name ?? String(session.user.user_metadata?.full_name ?? '')))
       .catch(error => { if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : 'Could not load your profile.') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [apiUrl, session.access_token, session.user.user_metadata])
+  }, [session.access_token, session.user.user_metadata])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSaving(true)
     setMessage('')
     try {
-      const response = await fetch(`${apiUrl}/api/profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ full_name: name.trim() }),
-      })
-      if (!response.ok) throw new Error('Could not save your profile. Check that the profiles migration is deployed.')
+      await saveProfile(session, name.trim())
       setMessage('Profile saved.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save your profile.')

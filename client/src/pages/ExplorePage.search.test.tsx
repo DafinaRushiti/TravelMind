@@ -5,7 +5,7 @@ import { ExplorePage } from './ExplorePage'
 
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
 jest.mock('../lib/mapbox-config', () => ({ mapboxToken: 'pk.test' }))
-jest.mock('./MapboxMap', () => ({ MapboxMap: () => <div>Map loaded</div> }))
+jest.mock('../components/MapboxMap', () => ({ MapboxMap: () => <div>Map loaded</div> }))
 const session = { access_token: 'test-token', user: { id: 'user-a' } } as unknown as Session
 
 describe('Explore place search', () => {
@@ -22,10 +22,30 @@ describe('Explore place search', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/places/search?lon=2.1734&lat=41.3851&category=sights', expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Results (1)' }))
+    expect(screen.getByRole('button', { name: 'Results (1)' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: /Sagrada Familia Barcelona/ }))
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sagrada Familia' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Save place' }))
     expect(await screen.findByText('Place saved to your collection.')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/favorites', expect.objectContaining({ method: 'POST', body: '{"place_id":"poi-1"}' }))
+  })
+
+  it('cancels the previous place request when the search category changes', async () => {
+    const signals: AbortSignal[] = []
+    global.fetch = jest.fn().mockImplementation((_url: string, options?: RequestInit) => {
+      const signal = options?.signal
+      if (signal) signals.push(signal)
+      if (signals.length === 1) return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+      return Promise.resolve({ ok: true, json: async () => ({ places: [] }) })
+    })
+    render(<QueryClientProvider client={new QueryClient()}><ExplorePage session={session} /></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
+    await waitFor(() => expect(signals).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'restaurants' }))
+    await waitFor(() => expect(signals).toHaveLength(2))
+    expect(signals[0].aborted).toBe(true)
+    expect(signals[1].aborted).toBe(false)
   })
 })

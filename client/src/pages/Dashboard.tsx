@@ -1,4 +1,12 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { Link } from 'react-router-dom'
+import { authenticatedRequest } from '../services/authenticated-api'
+import { mapboxToken } from '../lib/mapbox-config'
+import type { MapPlace } from '../components/MapboxMap'
+
+const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
 
 type Category = 'All' | 'Architecture' | 'Food & Drink' | 'Parks & Beaches'
 type Place = { name: string; category: Exclude<Category, 'All'>; description: string; image: string; x: string; y: string; color: string }
@@ -10,33 +18,42 @@ const places: Place[] = [
   { name: 'Gothic Quarter', category: 'Architecture', description: 'Narrow streets and centuries of history.', image: '/images/gothic-quarter-sample.png', x: '61%', y: '63%', color: 'violet' },
   { name: 'Lunch stop', category: 'Food & Drink', description: 'A sample lunch break for the day plan.', image: '/images/barcelona-auth.png', x: '69%', y: '44%', color: 'amber' },
 ]
-const categories: Category[] = ['All', 'Architecture', 'Food & Drink', 'Parks & Beaches']
 const plan = [
   { time: '09:00', name: 'Sagrada Família', detail: 'Explore the landmark basilica' },
   { time: '12:30', name: 'Lunch break', detail: 'Time to try local food' },
   { time: '15:00', name: 'Gothic Quarter', detail: 'Wander through the old town' },
 ]
 
-function MapPreview() {
-  const [category, setCategory] = useState<Category>('All')
-  const [selected, setSelected] = useState<Place | null>(places[3])
-  const visible = category === 'All' ? places : places.filter((place) => place.category === category)
+type MapCategory = 'sights' | 'restaurants' | 'cafes' | 'parks'
+type RealPlace = MapPlace & { address: string | null }
+const mapCategories: MapCategory[] = ['sights', 'restaurants', 'cafes', 'parks']
+const barcelona: [number, number] = [2.1734, 41.3851]
+
+function DashboardMap({ session }: { session: Session }) {
+  const [category, setCategory] = useState<MapCategory>('sights')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const search = useQuery({
+    queryKey: ['dashboard-places', session.user.id, category],
+    queryFn: ({ signal }) => authenticatedRequest<{ places: RealPlace[] }>(session, `/api/places/search?lon=${barcelona[0]}&lat=${barcelona[1]}&category=${category}`, { signal }),
+    enabled: Boolean(mapboxToken),
+    retry: false,
+  })
+  const realPlaces = search.data?.places ?? []
+  const selected = realPlaces.find(place => place.id === selectedId)
 
   return <section className="map-card" aria-labelledby="map-heading">
     <div className="map-toolbar">
-      <div><h2 id="map-heading">Explore Barcelona</h2><p>Illustrative map · real places and routes arrive later</p></div>
-      <span className="sample-pill">Map preview</span>
+      <div><h2 id="map-heading">Explore Barcelona</h2><p>Real nearby places · routes arrive in a later phase</p></div>
+      <Link to="/explore" className="text-sm font-semibold text-teal-800 hover:underline">Explore more</Link>
     </div>
-    <div className="map-filters" role="group" aria-label="Filter sample places">
-      {categories.map((item) => <button key={item} type="button" className={item === category ? 'filter-chip is-active' : 'filter-chip'} aria-pressed={item === category} onClick={() => { setCategory(item); setSelected(null) }}>{item}</button>)}
+    <div className="map-filters" role="group" aria-label="Filter nearby places">
+      {mapCategories.map(item => <button key={item} type="button" className={item === category ? 'filter-chip is-active' : 'filter-chip'} aria-pressed={item === category} onClick={() => { setCategory(item); setSelectedId(null) }}>{item}</button>)}
     </div>
-    <div className="demo-map" role="group" aria-label="Illustrative Barcelona map with sample place markers; not for navigation">
-      <div className="map-park park-one" /><div className="map-park park-two" /><div className="map-water" />
-      <span className="district district-gracia">GRÀCIA</span><span className="district district-eixample">EIXAMPLE</span><span className="district district-born">EL BORN</span><span className="sea-label">Mediterranean Sea</span>
-      {visible.map((place) => <button key={place.name} type="button" className={`map-pin pin-${place.color}`} style={{ left: place.x, top: place.y }} aria-label={`Show ${place.name} sample place`} onClick={() => setSelected(place)}><span aria-hidden="true">⌖</span></button>)}
-      {selected && visible.includes(selected) && <div className="map-popup"><img src={selected.image} alt="" /><div><strong>{selected.name}</strong><span>{selected.category}</span></div><button type="button" onClick={() => setSelected(null)} aria-label="Close place preview">×</button></div>}
-      <span className="map-note">Sample map · not for navigation</span>
+    <div className="h-[370px] sm:h-[440px] lg:h-[410px]">
+      <Suspense fallback={<p role="status" className="p-5 text-slate-600">Loading map…</p>}><MapboxMap center={barcelona} places={realPlaces} selectedId={selectedId} onSelect={setSelectedId} onCenterChange={() => undefined} /></Suspense>
     </div>
+    {!mapboxToken ? <p role="status" className="p-3 text-sm text-amber-800">Add a public Mapbox token to client/.env to load the map.</p> : search.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Finding places near Barcelona…</p> : search.isError ? <p role="alert" className="p-3 text-sm text-red-700">Could not load nearby places. <button className="underline" onClick={() => void search.refetch()}>Try again</button></p> : realPlaces.length === 0 ? <p className="p-3 text-sm text-slate-600">No {category} found nearby.</p> : selected ? <p className="p-3 text-sm text-slate-700"><strong>{selected.name}</strong>{selected.address ? ` · ${selected.address}` : ''}</p> : <p className="p-3 text-sm text-slate-600">Select a marker to inspect a place.</p>}
+    <p className="px-3 pb-3 text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map tiles: © Mapbox.</p>
   </section>
 }
 
@@ -65,11 +82,11 @@ function GuidePanel() {
   </section>
 }
 
-export function Dashboard() {
+export function Dashboard({ session }: { session: Session }) {
   return <div className="dashboard" aria-labelledby="dashboard-heading">
     <div className="dashboard-main">
       <section className="destination-hero" aria-labelledby="dashboard-heading"><img src="/images/sagrada-familia-sample.png" alt="Sagrada Família in Barcelona" /><div className="destination-copy"><span className="eyebrow">Your next adventure · Sample destination</span><h1 id="dashboard-heading">Barcelona <span>Spain</span></h1><p>Architecture, Mediterranean light, and neighborhood streets to explore at your own pace.</p><span className="hero-tag">Explore more. Live brighter.</span></div></section>
-      <MapPreview /><RecommendedPlaces />
+      <DashboardMap session={session} /><RecommendedPlaces />
     </div>
     <aside className="dashboard-rail" aria-label="Trip and guide previews"><TripPanel /><GuidePanel /></aside>
   </div>
