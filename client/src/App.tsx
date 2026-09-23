@@ -1,18 +1,17 @@
 import './App.css'
+import { DashboardLayout } from './layouts/DashboardLayout'
 
 function App() {
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-16 text-slate-900">
-      <div className="mx-auto max-w-3xl">
-        <p className="text-sm font-semibold uppercase tracking-widest text-teal-600">
-          TravelMind
+    <DashboardLayout>
+      <section className="mx-auto min-h-[calc(100vh-8.5rem)] max-w-[1440px] rounded-3xl border border-dashed border-slate-300 bg-white/70 p-8" aria-labelledby="dashboard-heading">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-700">Dashboard</p>
+        <h1 id="dashboard-heading" className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Your travel workspace</h1>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
+          Destination, map, recommendations, trip planning, and AI guide sections will be added in the next dashboard tasks.
         </p>
-        <h1 className="mt-3 text-4xl font-bold">Intelligent travel planning starts here.</h1>
-        <p className="mt-4 text-lg text-slate-600">
-          The project foundation is ready. Dashboard features will be added incrementally.
-        </p>
-      </div>
-    </main>
+      </section>
+    </DashboardLayout>
   )
 }
 

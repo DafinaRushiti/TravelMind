@@ -1,0 +1,29 @@
+# TravelMind UI design reference
+
+Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. The latest My Trips design is `06-my-trips-v2.png`. The earlier [dashboard reference](references/dashboard-reference.png) is historical inspiration; use the TravelMind mockups for the current product design.
+
+## Screen routing
+
+| Product area | Reference | Roadmap context |
+| --- | --- | --- |
+| Public landing | [01 Landing](references/ui-mockups/01-landing-page.png) | Implement when the public entry page is in scope |
+| Login and registration | [02 Login](references/ui-mockups/02-login-page.png), [03 Register](references/ui-mockups/03-register-page.png) | Phase 3 authentication |
+| App shell and dashboard | [04 Dashboard](references/ui-mockups/04-dashboard.png) | Phase 2; real map and data arrive in later phases |
+| Place discovery | [05 Explore](references/ui-mockups/05-explore.png) | Phase 5 search and maps |
+| Trip list and itinerary | [06 My Trips](references/ui-mockups/06-my-trips-v2.png), [07 Trip Details](references/ui-mockups/07-trip-details.png) | Phase 4 trips; Phase 6 real routes |
+| Favorites | [08 Saved Places](references/ui-mockups/08-saved-places.png) | Phase 5 saved places |
+| Travel assistant | [09 AI Guide](references/ui-mockups/09-ai-guide.png) | Phases 7–10 |
+| Profile and preferences | [10 Profile / Settings](references/ui-mockups/10-profile-settings.png) | Phase 3 profile; later preference behavior |
+
+## Design continuity
+
+- Carry the same mountain-and-sun TravelMind identity, navy text, teal primary actions, pale blue-gray page background, white cards, subtle borders, and restrained corner radii across screens.
+- Reuse a consistent app shell: sidebar navigation, active-page treatment, search header, spacing, and typography. Build shared components for repeated controls and cards. Adapt the layouts for smaller screens instead of treating the desktop images as fixed pixel specifications.
+- Keep the map visually central where the screen calls for it. Keep manual actions visible alongside AI suggestions. A proposed AI change must remain a preview until the user confirms it.
+- Match the mockups' hierarchy and interaction intent, but use accessible text, focus states, responsive behavior, and clear loading, empty, and error states. The images do not show every state.
+- Treat names, dates, photos, places, route lines, distances, times, profiles, and conversation text in the mockups as illustrative. Label mock data in unfinished screens. Use real provider results and backend behavior only when their roadmap tasks are implemented.
+- Build the UI from React components. Keep product photos as separate licensed assets; create the logo, icons, and sidebar contour pattern as crisp SVG or CSS assets. Do not crop interface pieces out of a mockup PNG. For the real map, follow the map and routing architecture rather than reproducing the illustrated map as an image.
+
+## Working with a mockup
+
+Before a UI task, open its mockup and this guide. Compare the completed screen against its reference for hierarchy, colors, spacing, active navigation, and visible actions. Record intentional differences when a mockup conflicts with accessible behavior, verified data, or the phased feature scope. The mockups guide appearance; `docs/phases.md`, `docs/architecture.md`, and `docs/engineering-rules.md` govern implementation and completion.

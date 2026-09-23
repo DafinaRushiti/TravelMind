@@ -2,6 +2,8 @@
 
 Update task checkboxes only after the work is implemented and verified. A phase is complete only when all required tasks in it are checked. Task IDs are permanent references: do not renumber existing IDs; assign a new unused ID when inserting work later.
 
+For UI tasks across phases, use `docs/ui-design.md` to find the corresponding approved screen mockup. Mockups guide appearance and do not mark features implemented or change phase dependencies.
+
 ## Phase 0 - Planning — complete
 
 - [x] **P0-T1** Create the project brief and current-state documentation.
@@ -31,6 +33,12 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P2-T6** Add basic desktop-first responsive behavior.
 - [ ] **P2-T7** Add focused component tests and verify the build.
 
+## Prerequisite - Before Phase 3 place-related schema
+
+Complete this evaluation before finalizing provider-derived fields in P3-T10 and creating the corresponding tables in P3-T2. Phase 2 and independent authentication setup can proceed. The original task ID is preserved; map and place integration remains in Phase 5.
+
+- [ ] **P5-T8** Evaluate Geoapify Free as the preferred saved-POI candidate: check current free-plan terms, storage permissions, attribution, and quota; test restaurant/attraction coverage in two or three intended destinations; record the provider decision and permitted stored fields in `docs/place-data.md`.
+
 ## Phase 3 - Supabase and authentication
 
 - [ ] **P3-T1** Create and document the Supabase project and migrations.
@@ -42,7 +50,7 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P3-T7** Create `docs/database.md` from the implemented schema, migrations, relationships, and RLS policies.
 - [ ] **P3-T8** Implement verified bearer-token middleware and request-scoped Supabase access per ADR 0003; test concurrent user isolation.
 - [ ] **P3-T9** Add local migration replay and real RLS/grant tests, including direct unauthorized Data API calls.
-- [ ] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations.
+- [ ] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations; completing the place-related boundaries depends on the provider decision in P5-T8.
 - [ ] **P3-T11** Add startup environment validation and the common API error/request-ID contract.
 
 ## Phase 4 - Trip planning without AI
@@ -59,6 +67,8 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 
 ## Phase 5 - Mapbox places and maps
 
+Use the provider decision recorded by prerequisite P5-T8 above; it must be complete before saved-place implementation in P5-T5.
+
 - [ ] **P5-T1** Replace the map placeholder with Mapbox GL JS.
 - [ ] **P5-T2** Implement destination and place search.
 - [ ] **P5-T3** Implement markers, selection, focus, and place popups.
@@ -66,7 +76,6 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 - [ ] **P5-T5** Support saving and adding real places through backend services.
 - [ ] **P5-T6** Add Mapbox integration tests with external calls mocked.
 - [ ] **P5-T7** Update `docs/api.md` with the implemented place contracts.
-- [ ] **P5-T8** Evaluate Geoapify Free as the preferred saved-POI candidate (coverage, storage rights, attribution, and quota); record the provider decision before P5-T5 and revisit provider-derived schema in Phase 3.
 - [ ] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
 
 ## Phase 6 - Routing

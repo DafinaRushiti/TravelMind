@@ -47,6 +47,7 @@ The detailed deployment topology and checklist are documented in section 64 of `
 - Development phases and completion checklist: `docs/phases.md`
 - Architecture and integration boundaries: `docs/architecture.md`
 - Engineering, testing, and Git rules: `docs/engineering-rules.md`
+- UI design guide and ten screen references: `docs/ui-design.md` and `docs/references/ui-mockups/README.md`
 - Deployment and workspace guidance: `docs/deployment.md`
 - Implemented API contracts: `docs/api.md`
 - Architectural decision records: `docs/decisions/`
@@ -54,4 +55,4 @@ The detailed deployment topology and checklist are documented in section 64 of `
 - Verified Mapbox storage findings and unresolved POI decision: `docs/place-data.md`
 - Database documentation: create `docs/database.md` when Supabase schema work is implemented
 - Complete original brief: `docs/Travelmind-knowledge.md`
-- Dashboard image: `docs/references/dashboard-reference.png`
+- Original dashboard inspiration: `docs/references/dashboard-reference.png`

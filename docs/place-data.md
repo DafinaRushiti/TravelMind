@@ -16,7 +16,7 @@ Recorded 2026-09-22: evaluate **Geoapify's free plan for saved restaurants and a
 
 The pricing checked during the review lists $0, 3,000 credits/day, and no credit card required. Credits are not necessarily equivalent to requests. The Places API permits storing results, subject to applicable attribution and underlying data-license obligations. Sources: [Geoapify pricing](https://www.geoapify.com/pricing/) and [Places API](https://www.geoapify.com/places-api/). Recheck these terms before adoption.
 
-Before finalizing place-related database fields, test restaurant/attraction coverage in two or three intended destinations, check available fields, and document attribution/storage requirements. Start with the free plan; no paid subscription is selected. Track this through **P5-T8** in [the roadmap](phases.md), with the schema decision needed in Phase 3.
+Before finalizing place-related database fields, test restaurant/attraction coverage in two or three intended destinations, check available fields, and document attribution/storage requirements. Start with the free plan; no paid subscription is selected. Track this through **P5-T8** in [the roadmap prerequisite section](phases.md#prerequisite---before-phase-3-place-related-schema). Its stable ID is retained, but evaluation precedes the place-related schema work in P3-T10 and P3-T2; actual integration remains in Phase 5.
 
 ## Implementation boundary
 

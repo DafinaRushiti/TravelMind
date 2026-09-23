@@ -20,6 +20,7 @@
 
 ## Client
 
+- For UI work, read `docs/ui-design.md` and the relevant screen mockup before editing. Reuse the shared visual language across pages, while respecting the current phase and accessibility requirements.
 - Keep components reasonably small and reusable.
 - Keep business logic out of JSX.
 - Represent loading, success, empty, and error states explicitly.

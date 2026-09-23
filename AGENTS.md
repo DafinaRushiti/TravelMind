@@ -20,9 +20,9 @@ Before changing the project, read `docs/PROJECT.md`, inspect the codebase, and c
 - Roadmap/status: `docs/phases.md`
 - Architecture: `docs/architecture.md`
 - Engineering/testing: `docs/engineering-rules.md`
+- UI design and screen mockups: `docs/ui-design.md`
 - Deployment/workspaces: `docs/deployment.md`
 - Architectural decisions: `docs/decisions/`
 - Complete original brief: `docs/Travelmind-knowledge.md`
-- Dashboard reference: `docs/references/dashboard-reference.png`
 
 Install dependencies from the monorepo root. Never commit `node_modules`, build output, local environment files, or secrets.
