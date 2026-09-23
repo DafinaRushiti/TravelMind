@@ -23,6 +23,7 @@
 - For UI work, read `docs/ui-design.md` and the relevant screen mockup before editing. Reuse the shared visual language across pages, while respecting the current phase and accessibility requirements.
 - Make each new or changed page usable on mobile, tablet, and desktop during its implementation; check narrow screens and avoid horizontal page overflow. Follow the responsive guidance in `docs/ui-design.md`.
 - Keep components reasonably small and reusable.
+- Prefer an existing shadcn/ui primitive for standard accessible controls. Add only components a current screen needs, keep them in `client/src/components/ui/`, and style them with the TravelMind tokens rather than accepting registry defaults as the product design.
 - Keep business logic out of JSX.
 - Represent loading, success, empty, and error states explicitly.
 - Keep the interactive map central to the dashboard experience.

@@ -23,15 +23,15 @@ For UI tasks across phases, use `docs/ui-design.md` to find the corresponding sc
 - [x] **P1-T8** Configure client and server Jest tests.
 - [x] **P1-T9** Verify tests and production builds.
 
-## Phase 2 - Dashboard UI
+## Phase 2 - Dashboard UI — complete
 
-- [ ] **P2-T1** Create the application shell, header, and sidebar.
-- [ ] **P2-T2** Create the destination hero.
-- [ ] **P2-T3** Create the map placeholder and category controls.
-- [ ] **P2-T4** Create recommended-place cards using clearly labeled mock data.
-- [ ] **P2-T5** Create Today's Plan and AI Guide panels using mock data.
-- [ ] **P2-T6** Make the dashboard shell and panels usable on mobile, tablet, and desktop; verify navigation and no horizontal page overflow.
-- [ ] **P2-T7** Add focused component tests and verify the build.
+- [x] **P2-T1** Create the application shell, header, and sidebar.
+- [x] **P2-T2** Create the destination hero.
+- [x] **P2-T3** Create the map placeholder and category controls.
+- [x] **P2-T4** Create recommended-place cards using clearly labeled mock data.
+- [x] **P2-T5** Create Today's Plan and AI Guide panels using mock data.
+- [x] **P2-T6** Make the dashboard shell and panels usable on mobile, tablet, and desktop; verify navigation and no horizontal page overflow.
+- [x] **P2-T7** Add focused component tests and verify the build.
 
 ## Prerequisite - Before Phase 3 place-related schema
 

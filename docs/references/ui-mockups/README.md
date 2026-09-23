@@ -2,7 +2,7 @@
 
 Desktop design references generated with the built-in image-generation tool. Implement every page responsively for mobile and tablet as well as desktop; see [the UI design guide](../../ui-design.md). These are visual concepts, not implemented features; place data, routes and profile information are illustrative. Landing and login establish the design direction. Registration password guidance is proposed UI copy, not an implemented authentication policy.
 
-For implementation guidance, screen-to-phase routing, and shared visual rules, see [the UI design guide](../../ui-design.md). Use the current screen listed below; the original dashboard reference and earlier My Trips variant are retained as history.
+For implementation guidance, screen-to-phase routing, and shared visual rules, see [the UI design guide](../../ui-design.md). For the dashboard, use the [original dashboard reference](../dashboard-reference.png) as the primary layout guide and mockup 04 for TravelMind styling. For My Trips, use the revised variant below.
 
 | Screen | File | Status |
 | --- | --- | --- |

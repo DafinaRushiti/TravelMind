@@ -2,7 +2,7 @@
 
 ## Current scope
 
-- `client`: React, TypeScript, Vite, Tailwind CSS, React Router, and TanStack Query
+- `client`: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, and TanStack Query
 - `server`: Node.js, TypeScript, Express, Zod, dotenv, and CORS
 - Jest testing in both workspaces
 - `GET /api/health` as the initial server endpoint
@@ -21,6 +21,10 @@ npm run build
 The client runs on `http://localhost:5173`; the server defaults to `http://localhost:3000`.
 
 The ten UI mockups show desktop layouts. Every implemented page must also be usable on mobile and tablet; see `docs/ui-design.md` for responsive behavior and checks.
+
+The client has a small shadcn/ui foundation in `client/components.json` and `client/src/components/ui/`. Add primitives only when a screen needs them; keep the TravelMind theme and mockups as the visual source of truth. See `docs/ui-design.md` and `docs/engineering-rules.md`.
+
+To add a needed primitive, run `npx shadcn@latest add <component>` from `client` (or use `-c client` from the repo root). The shadcn MCP server is configured in the local Codex user profile, not committed to this repo; restart Codex to load it and check with `codex mcp list`. The current shadcn CLI declares Node.js `>=20.18.1`; upgrade Node before relying on future CLI/MCP runs if your version is older.
 
 ## Development workflow
 
@@ -57,4 +61,4 @@ The detailed deployment topology and checklist are documented in section 64 of `
 - Verified Mapbox storage findings and unresolved POI decision: `docs/place-data.md`
 - Database documentation: create `docs/database.md` when Supabase schema work is implemented
 - Complete original brief: `docs/Travelmind-knowledge.md`
-- Original dashboard inspiration: `docs/references/dashboard-reference.png`
+- Primary dashboard layout reference: `docs/references/dashboard-reference.png` (use `docs/references/ui-mockups/04-dashboard.png` for TravelMind styling)

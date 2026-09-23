@@ -1,6 +1,6 @@
 # TravelMind UI design reference
 
-Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. They establish the visual language; every page must also work on mobile and tablet. The latest My Trips design is `06-my-trips-v2.png`. The earlier [dashboard reference](references/dashboard-reference.png) is historical inspiration; use the TravelMind mockups for the current product design.
+Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. They establish the visual language; every page must also work on mobile and tablet. The latest My Trips design is `06-my-trips-v2.png`. For the dashboard, the [original dashboard reference](references/dashboard-reference.png) is the primary guide to composition and visual hierarchy; [mockup 04](references/ui-mockups/04-dashboard.png) guides the TravelMind branding and simplified demo content.
 
 ## Screen routing
 
@@ -8,7 +8,7 @@ Use the [mockup index](references/ui-mockups/README.md) when implementing or cha
 | --- | --- | --- |
 | Public landing | [01 Landing](references/ui-mockups/01-landing-page.png) | Implement when the public entry page is in scope |
 | Login and registration | [02 Login](references/ui-mockups/02-login-page.png), [03 Register](references/ui-mockups/03-register-page.png) | Phase 3 authentication |
-| App shell and dashboard | [04 Dashboard](references/ui-mockups/04-dashboard.png) | Phase 2; real map and data arrive in later phases |
+| App shell and dashboard | [Original dashboard reference](references/dashboard-reference.png) for layout; [04 Dashboard](references/ui-mockups/04-dashboard.png) for TravelMind styling | Phase 2; real map and data arrive in later phases |
 | Place discovery | [05 Explore](references/ui-mockups/05-explore.png) | Phase 5 search and maps |
 | Trip list and itinerary | [06 My Trips](references/ui-mockups/06-my-trips-v2.png), [07 Trip Details](references/ui-mockups/07-trip-details.png) | Phase 4 trips; Phase 6 real routes |
 | Favorites | [08 Saved Places](references/ui-mockups/08-saved-places.png) | Phase 5 saved places |
@@ -18,11 +18,14 @@ Use the [mockup index](references/ui-mockups/README.md) when implementing or cha
 ## Design continuity
 
 - Carry the same mountain-and-sun TravelMind identity, navy text, teal primary actions, pale blue-gray page background, white cards, subtle borders, and restrained corner radii across screens.
+- On the dashboard, retain the original reference's destination hero, dominant map, recommendation cards, and compact right-side plan and AI panels. Omit unsupported claims or controls until their related phase is implemented.
 - Reuse a consistent app shell: sidebar navigation, active-page treatment, search header, spacing, and typography. Build shared components for repeated controls and cards. Adapt the layouts for smaller screens instead of treating the desktop images as fixed pixel specifications.
+- On desktop, keep the sidebar anchored to the viewport while dashboard content scrolls normally. On mobile, use a fixed drawer. If the viewport is too short for every navigation item, allow the sidebar's navigation area to scroll so nothing becomes inaccessible.
 - Keep the map visually central where the screen calls for it. Keep manual actions visible alongside AI suggestions. A proposed AI change must remain a preview until the user confirms it.
 - Match the mockups' hierarchy and interaction intent, but use accessible text, focus states, responsive behavior, and clear loading, empty, and error states. The images do not show every state.
 - Treat names, dates, photos, places, route lines, distances, times, profiles, and conversation text in the mockups as illustrative. Label mock data in unfinished screens. Use real provider results and backend behavior only when their roadmap tasks are implemented.
 - Build the UI from React components. Keep product photos as separate licensed assets; create the logo, icons, and sidebar contour pattern as crisp SVG or CSS assets. Do not crop interface pieces out of a mockup PNG. For the real map, follow the map and routing architecture rather than reproducing the illustrated map as an image.
+- Use the client’s shadcn/ui primitives for suitable controls (buttons, inputs, dialogs, and similar elements) as they are needed. `client/components.json` points the CLI at the client workspace; shared primitives live in `client/src/components/ui/`. Match TravelMind’s teal/navy tokens, spacing, and mockup hierarchy instead of adopting a generic preset wholesale.
 
 ## Responsive behavior
 
