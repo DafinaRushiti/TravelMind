@@ -5,6 +5,7 @@ Before changing the project, read `docs/PROJECT.md`, inspect the codebase, and c
 ## Core rules
 
 - Keep the architecture simple; implement only the requested scope.
+- Build every UI screen for mobile, tablet, and desktop; use `docs/ui-design.md` for responsive guidance.
 - Preserve working behavior, use TypeScript, avoid `any`, and add focused Jest tests.
 - Keep secrets and OpenRouter requests on the backend.
 - AI requests controlled tools; the backend validates, authorizes, and executes them through shared business services.

@@ -21,6 +21,7 @@
 ## Client
 
 - For UI work, read `docs/ui-design.md` and the relevant screen mockup before editing. Reuse the shared visual language across pages, while respecting the current phase and accessibility requirements.
+- Make each new or changed page usable on mobile, tablet, and desktop during its implementation; check narrow screens and avoid horizontal page overflow. Follow the responsive guidance in `docs/ui-design.md`.
 - Keep components reasonably small and reusable.
 - Keep business logic out of JSX.
 - Represent loading, success, empty, and error states explicitly.

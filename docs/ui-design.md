@@ -1,6 +1,6 @@
 # TravelMind UI design reference
 
-Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. The latest My Trips design is `06-my-trips-v2.png`. The earlier [dashboard reference](references/dashboard-reference.png) is historical inspiration; use the TravelMind mockups for the current product design.
+Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. They establish the visual language; every page must also work on mobile and tablet. The latest My Trips design is `06-my-trips-v2.png`. The earlier [dashboard reference](references/dashboard-reference.png) is historical inspiration; use the TravelMind mockups for the current product design.
 
 ## Screen routing
 
@@ -23,6 +23,14 @@ Use the [mockup index](references/ui-mockups/README.md) when implementing or cha
 - Match the mockups' hierarchy and interaction intent, but use accessible text, focus states, responsive behavior, and clear loading, empty, and error states. The images do not show every state.
 - Treat names, dates, photos, places, route lines, distances, times, profiles, and conversation text in the mockups as illustrative. Label mock data in unfinished screens. Use real provider results and backend behavior only when their roadmap tasks are implemented.
 - Build the UI from React components. Keep product photos as separate licensed assets; create the logo, icons, and sidebar contour pattern as crisp SVG or CSS assets. Do not crop interface pieces out of a mockup PNG. For the real map, follow the map and routing architecture rather than reproducing the illustrated map as an image.
+
+## Responsive behavior
+
+- Build each screen for narrow phones, tablets, and desktops as it is implemented. Do not leave mobile support for the final polish phase. The desktop mockups are references, not fixed-width screenshots to reproduce at smaller sizes.
+- On narrow screens, turn the sidebar into an accessible menu, stack multi-column cards and panels, and keep the primary action easy to reach. Let long day tabs or filter rows scroll within their own area when needed; the page itself must not scroll sideways.
+- For map-heavy screens, give the map usable space and a clear way to switch between map and results or itinerary content. Do not shrink the desktop map and side panels until text and controls become unusable.
+- Keep forms, selection controls, AI previews, and confirmation actions usable with touch and keyboard. Preserve readable text, visible focus, and adequate tap targets at every size.
+- Check representative widths around 320–390 px, 768 px, and 1280–1440 px, plus intermediate widths. Verify navigation, search, forms, cards, maps, and dialogs without clipping or horizontal page overflow. Phase 11 is a final cross-page review, not the first responsive pass.
 
 ## Working with a mockup
 

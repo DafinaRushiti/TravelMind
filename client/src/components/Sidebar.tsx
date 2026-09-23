@@ -3,20 +3,21 @@ import { NavigationIcon } from './NavigationIcon'
 
 const navigationItems = [
   { label: 'Dashboard', icon: 'dashboard', active: true },
-  { label: 'Explore', icon: 'explore' },
-  { label: 'My Trips', icon: 'trips' },
-  { label: 'Saved Places', icon: 'saved', count: 12 },
-  { label: 'AI Guide', icon: 'guide' },
+  { label: 'Explore', icon: 'explore', active: false },
+  { label: 'My Trips', icon: 'trips', active: false },
+  { label: 'Saved Places', icon: 'saved', count: 12, active: false },
+  { label: 'AI Guide', icon: 'guide', active: false },
 ] as const
 
 export function Sidebar() {
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white" aria-label="Primary navigation">
-      <div className="flex h-20 items-center border-b border-slate-100 px-6">
+    <aside className="relative isolate flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white">
+      <img src="/images/sidebar-contours.svg" alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-12 z-0 w-full select-none" />
+      <div className="relative z-10 flex h-20 items-center border-b border-slate-100 px-6">
         <Brand />
       </div>
 
-      <nav className="flex flex-1 flex-col px-4 py-6">
+      <nav className="relative z-10 flex flex-1 flex-col px-4 py-6" aria-label="Primary navigation">
         <ul className="space-y-1.5">
           {navigationItems.map((item) => (
             <li key={item.label}>
@@ -39,7 +40,7 @@ export function Sidebar() {
         </a>
       </nav>
 
-      <div className="mx-4 mb-5 rounded-2xl bg-slate-950 p-4 text-white">
+      <div className="relative z-10 mx-4 mb-5 rounded-2xl bg-slate-950 p-4 text-white">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">Travel tip</p>
         <p className="mt-2 text-sm leading-5 text-slate-200">Collect places, not just things.</p>
       </div>

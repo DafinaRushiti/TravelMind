@@ -2,7 +2,7 @@
 
 Update task checkboxes only after the work is implemented and verified. A phase is complete only when all required tasks in it are checked. Task IDs are permanent references: do not renumber existing IDs; assign a new unused ID when inserting work later.
 
-For UI tasks across phases, use `docs/ui-design.md` to find the corresponding approved screen mockup. Mockups guide appearance and do not mark features implemented or change phase dependencies.
+For UI tasks across phases, use `docs/ui-design.md` to find the corresponding screen mockup and responsive requirements. Build mobile, tablet, and desktop behavior with each screen; Phase 11 is a final cross-page check. Mockups guide appearance and do not mark features implemented or change phase dependencies.
 
 ## Phase 0 - Planning — complete
 
@@ -30,7 +30,7 @@ For UI tasks across phases, use `docs/ui-design.md` to find the corresponding ap
 - [ ] **P2-T3** Create the map placeholder and category controls.
 - [ ] **P2-T4** Create recommended-place cards using clearly labeled mock data.
 - [ ] **P2-T5** Create Today's Plan and AI Guide panels using mock data.
-- [ ] **P2-T6** Add basic desktop-first responsive behavior.
+- [ ] **P2-T6** Make the dashboard shell and panels usable on mobile, tablet, and desktop; verify navigation and no horizontal page overflow.
 - [ ] **P2-T7** Add focused component tests and verify the build.
 
 ## Prerequisite - Before Phase 3 place-related schema
@@ -127,7 +127,7 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 
 ## Phase 11 - Product polish
 
-- [ ] **P11-T1** Complete responsive behavior.
+- [ ] **P11-T1** Audit and refine responsive behavior across all implemented pages and representative device widths.
 - [ ] **P11-T2** Complete accessibility checks.
 - [ ] **P11-T3** Improve loading, error, empty, and recovery states.
 - [ ] **P11-T4** Add appropriate animations without reducing usability.

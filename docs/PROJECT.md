@@ -20,6 +20,8 @@ npm run build
 
 The client runs on `http://localhost:5173`; the server defaults to `http://localhost:3000`.
 
+The ten UI mockups show desktop layouts. Every implemented page must also be usable on mobile and tablet; see `docs/ui-design.md` for responsive behavior and checks.
+
 ## Development workflow
 
 Work in small increments, run `npm test` and `npm run build`, then usually commit and push the verified change. Repository-changing Git actions are performed when explicitly requested.
