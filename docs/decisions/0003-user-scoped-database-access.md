@@ -1,6 +1,6 @@
 # ADR 0003: Preserve User Identity Through the API
 
-- Status: Accepted for implementation; not implemented yet
+- Status: Implemented for profile endpoints; extend to future application endpoints
 - Date: 2026-09-22
 
 ## Context

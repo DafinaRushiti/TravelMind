@@ -1,0 +1,81 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Brand } from './Brand'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { supabase } from '../lib/supabase'
+
+export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [confirmation, setConfirmation] = useState(false)
+  const registering = mode === 'register'
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    if (!supabase) {
+      setError('Supabase is not configured. Check the client environment variables.')
+      return
+    }
+    setBusy(true)
+    try {
+      if (registering) {
+        const { data, error: authError } = await supabase.auth.signUp({
+          email: email.trim(), password,
+          options: { data: { full_name: name.trim() } },
+        })
+        if (authError) throw authError
+        if (data.session) navigate('/', { replace: true })
+        else setConfirmation(true)
+      } else {
+        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        if (authError) throw authError
+        navigate('/', { replace: true })
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Authentication failed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="grid min-h-screen bg-[#f6fbfb] lg:grid-cols-2">
+      <aside className="relative hidden overflow-hidden bg-[#073f48] lg:block">
+        <img src="/images/barcelona-auth.png" alt="Barcelona travel inspiration" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#062e36]/90 via-transparent to-transparent" />
+        <div className="absolute bottom-12 left-12 max-w-md text-white">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-cyan-100">TravelMind</p>
+          <h1 className="text-4xl font-semibold leading-tight">Your next journey starts here.</h1>
+          <p className="mt-4 text-lg text-white/85">Dream, plan, and explore with a little more confidence.</p>
+        </div>
+      </aside>
+      <section className="flex min-h-screen flex-col px-5 py-6 sm:px-10 lg:px-16">
+        <Brand />
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
+          <p className="mb-3 text-xs font-bold uppercase tracking-[.2em] text-teal-700">{registering ? 'Join TravelMind' : 'Welcome back'}</p>
+          <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{registering ? 'Create your account' : 'Sign in to your account'}</h2>
+          <p className="mt-3 text-slate-600">{registering ? 'Start planning memorable trips in one place.' : 'Continue planning your next adventure.'}</p>
+          {confirmation ? (
+            <div role="status" className="mt-8 rounded-xl border border-teal-200 bg-teal-50 p-5 text-teal-900">Check your email to confirm your account, then sign in. <Link className="font-semibold underline" to="/login">Go to sign in</Link></div>
+          ) : (
+            <form onSubmit={submit} className="mt-8 space-y-5">
+              {registering && <label className="block text-sm font-semibold text-slate-700">Full name<Input className="mt-2 h-12 bg-white" value={name} onChange={event => setName(event.target.value)} autoComplete="name" required /></label>}
+              <label className="block text-sm font-semibold text-slate-700">Email address<Input className="mt-2 h-12 bg-white" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
+              <label className="block text-sm font-semibold text-slate-700">Password<Input className="mt-2 h-12 bg-white" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} required /></label>
+              {registering && <p className="text-xs text-slate-500">Use at least 12 characters.</p>}
+              {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              <Button className="h-12 w-full rounded-xl bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}</Button>
+            </form>
+          )}
+          <p className="mt-7 text-center text-sm text-slate-600">{registering ? 'Already have an account?' : 'New to TravelMind?'} <Link className="font-semibold text-teal-700 hover:underline" to={registering ? '/login' : '/register'}>{registering ? 'Sign in' : 'Create an account'}</Link></p>
+        </div>
+      </section>
+    </main>
+  )
+}

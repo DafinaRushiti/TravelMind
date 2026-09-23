@@ -7,7 +7,8 @@ This document summarizes the architecture that implementation work must preserve
 - Client: React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query
 - API: Node.js, TypeScript, Express, Zod, dotenv, CORS
 - Database and authentication: Supabase PostgreSQL, Supabase Auth, Row Level Security
-- Maps and places: Mapbox GL JS, Search, Directions, Matrix, and Optimization APIs where appropriate
+- Maps and routing: Mapbox GL JS, Directions, Matrix, and Optimization APIs where appropriate
+- Saved POI source: Geoapify Places API Free under [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md)
 - AI: OpenRouter, accessed only through the backend
 - Tests: Jest, React Testing Library, jest-dom, and Supertest
 

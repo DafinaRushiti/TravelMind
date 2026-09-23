@@ -1,6 +1,16 @@
 # Database migrations
 
-Status: planned workflow; Supabase CLI configuration, migrations, and a database are not implemented yet.
+Status: root Supabase CLI configuration initialized. The profile, trip-planning, and favorites migrations replayed locally with `npx supabase db reset --local`; `npx supabase db lint --local` found no schema errors on 2026-09-23. Direct Data API RLS/grant/constraint tests and concurrent real-token Express profile tests pass using synthetic local Auth users. All three migrations were applied to hosted TravelMind on 2026-09-23; remote history matches local and a follow-up dry run reported no pending migrations. Read-only hosted Data API checks returned `401` for anonymous access to trips, days, items, and favorites. Add matching direct tests for future tables.
+
+## Connection string and local secrets
+
+The hosted development project reference is `wrwnrvmvimmtpcryfrqt`. This is an identifier, not a credential. The local CLI is linked to this project; inspect the target and migration list before future remote pushes.
+
+The PostgreSQL connection string belongs in the ignored repository-root `.env` as `SUPABASE_DB_URL`. Replace `[YOUR-PASSWORD]` yourself, and percent-encode reserved password characters. Keep this URL out of `client/.env`, browser code, Git, and chat messages. The root `.env` is a storage location for future database-tooling commands; the Supabase CLI does not automatically read it for local commands. Express will use a user-scoped Supabase client rather than a direct privileged PostgreSQL connection for normal requests.
+
+The direct `db.<project-ref>.supabase.co:5432` endpoint requires IPv6 unless the project has Supabase's IPv4 add-on. If your network is IPv4-only, copy the **session pooler** URL from the Supabase Dashboard's Connect dialog instead; its host and username differ. Do not invent the pooler hostname. Local migration replay uses Docker and does not require the hosted database password. No command in this document connects to the hosted project unless explicitly stated.
+
+The app workspaces have their own ignored `client/.env` and `server/.env`, each mirrored by a tracked `.env.example`. Fill their publishable-key fields from the Supabase project's API settings before implementing hosted authentication. A publishable key may be used by the browser; a database password, secret key, or service-role key must never go in a `VITE_` variable. Do not assume the repository-root `.env` is loaded by either app workspace.
 
 ## Location and ownership
 
@@ -10,21 +20,31 @@ Migrations are the executable source of truth for tables, indexes, constraints, 
 
 ## Workflow when Phase 3 begins
 
-Install a pinned Supabase CLI development dependency from the monorepo root and initialize its configuration there. Local Supabase requires a compatible container runtime. Run commands from the repository root:
+The pinned Supabase CLI is installed at the monorepo root and `supabase/config.toml` is initialized there. Local Supabase requires a running Docker-compatible container runtime. Run commands from the repository root:
 
 ```sh
-npx supabase init
 npx supabase start
-npx supabase migration new initial_schema
+npx supabase migration new <change_name>
 ```
 
-Edit the generated SQL, including grants and RLS in the same migration as new exposed tables. Use synthetic fixtures only. Once local setup is ready, rebuild the disposable local database and run the database integration tests:
+Edit the generated SQL, including grants and RLS in the same migration as new exposed tables. Use synthetic fixtures only. The first migration is `profiles.sql`; trip and place tables are deliberately deferred until ownership, timezone, and place-provider storage boundaries are settled. Once local setup is ready, rebuild the disposable local database and run the database integration tests:
 
 ```sh
 npx supabase db reset --local
 ```
 
-This resets local data. Never use a remote reset as a deployment procedure. Add a dedicated Jest database-test command during Phase 3 that uses local Supabase and real authenticated users; mocked API tests do not prove RLS enforcement.
+This resets local data. Never use a remote reset as a deployment procedure. The profile RLS suite uses Jest and makes direct Data API requests with two synthetic local Auth users. On Windows PowerShell, run it without printing or storing the local anon key:
+
+```powershell
+$localStatus = npx supabase status --output json | ConvertFrom-Json
+$env:LOCAL_SUPABASE_URL = $localStatus.API_URL
+$env:LOCAL_SUPABASE_ANON_KEY = $localStatus.ANON_KEY
+$env:LOCAL_SUPABASE_SERVICE_ROLE_KEY = $localStatus.SERVICE_ROLE_KEY
+npm run test:db -w server
+Remove-Item Env:LOCAL_SUPABASE_URL, Env:LOCAL_SUPABASE_ANON_KEY, Env:LOCAL_SUPABASE_SERVICE_ROLE_KEY
+```
+
+The local service-role credential is used only for synthetic fixture inserts; do not print it or use the hosted service-role key. The test command refuses a non-loopback URL, so it cannot accidentally create test users in the hosted project. Ordinary `npm test` stays independent of Docker; add equivalent direct tests for every new table.
 
 Commit migrations with the related application change. After a migration has been shared/applied, add a new corrective migration instead of rewriting history. Capture any experimental Studio changes in reviewed SQL and prove they reproduce from a clean local reset.
 

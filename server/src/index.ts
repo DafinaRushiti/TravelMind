@@ -1,7 +1,8 @@
 import 'dotenv/config'
 import { app } from './app'
+import { readConfig } from './config'
 
-const port = Number(process.env.PORT) || 3000
+const { PORT: port } = readConfig()
 
 app.listen(port, () => {
   console.log(`TravelMind API listening on port ${port}`)

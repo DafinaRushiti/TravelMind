@@ -7,7 +7,7 @@
 - Jest testing in both workspaces
 - `GET /api/health` as the initial server endpoint
 
-Supabase, Mapbox, OpenRouter, authentication, database access, trip logic, AI, and place search are intentionally not implemented yet.
+Phase 3's profile, trip-planning, and Geoapify-favorites tables are in place with constraints and RLS; all three migrations passed local replay/tests and were applied to hosted TravelMind on 2026-09-23. Direct writes to trips, days, items, and favorites remain closed until their authorized services are built. Client-side Supabase registration, login, logout, session restoration, and dashboard route protection are implemented; the user confirmed hosted signup, email confirmation, and login work. The profile page and authenticated Express profile endpoints pass mocked tests and real-token local integration tests; a hosted real-account UI smoke test is still recommended. Geoapify Free is selected for saved POIs under ADR 0004, while Mapbox remains for maps/routing. Trip CRUD, provider integration, OpenRouter, and AI are not implemented yet.
 
 ## Root commands
 
@@ -18,7 +18,11 @@ npm test
 npm run build
 ```
 
+After `npx supabase start`, run the separate local RLS suite with the PowerShell commands in `docs/migrations.md`; it is intentionally not part of ordinary `npm test`.
+
 The client runs on `http://localhost:5173`; the server defaults to `http://localhost:3000`.
+
+Environment files are workspace-specific: `client/.env` for Vite's public `VITE_` variables, `server/.env` for Express, and the root `.env` for the private PostgreSQL tooling URL only. All three are ignored by Git; use the matching `.env.example` files as templates. See `docs/migrations.md` for the direct-connection limitations and password handling.
 
 The ten UI mockups show desktop layouts. Every implemented page must also be usable on mobile and tablet; see `docs/ui-design.md` for responsive behavior and checks.
 
@@ -58,7 +62,7 @@ The detailed deployment topology and checklist are documented in section 64 of `
 - Implemented API contracts: `docs/api.md`
 - Architectural decision records: `docs/decisions/`
 - Database migration location and workflow: `docs/migrations.md` (`supabase/migrations/`)
-- Verified Mapbox storage findings and unresolved POI decision: `docs/place-data.md`
-- Database documentation: create `docs/database.md` when Supabase schema work is implemented
+- Verified place-data findings and Geoapify decision: `docs/place-data.md`
+- Implemented database schema and RLS: `docs/database.md`
 - Complete original brief: `docs/Travelmind-knowledge.md`
 - Primary dashboard layout reference: `docs/references/dashboard-reference.png` (use `docs/references/ui-mockups/04-dashboard.png` for TravelMind styling)

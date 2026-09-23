@@ -37,21 +37,21 @@ For UI tasks across phases, use `docs/ui-design.md` to find the corresponding sc
 
 Complete this evaluation before finalizing provider-derived fields in P3-T10 and creating the corresponding tables in P3-T2. Phase 2 and independent authentication setup can proceed. The original task ID is preserved; map and place integration remains in Phase 5.
 
-- [ ] **P5-T8** Evaluate Geoapify Free as the preferred saved-POI candidate: check current free-plan terms, storage permissions, attribution, and quota; test restaurant/attraction coverage in two or three intended destinations; record the provider decision and permitted stored fields in `docs/place-data.md`.
+- [x] **P5-T8** Evaluate Geoapify Free as the preferred saved-POI candidate: check current free-plan terms, storage permissions, attribution, and quota; test restaurant/attraction coverage in two or three intended destinations; record the provider decision and permitted stored fields in `docs/place-data.md`.
 
-## Phase 3 - Supabase and authentication
+## Phase 3 - Supabase and authentication — complete
 
-- [ ] **P3-T1** Create and document the Supabase project and migrations.
-- [ ] **P3-T2** Create the initial tables and constraints.
-- [ ] **P3-T3** Enable and test Row Level Security policies.
-- [ ] **P3-T4** Implement registration, login, logout, and persistent sessions.
-- [ ] **P3-T5** Implement protected routes and profile management.
-- [ ] **P3-T6** Add authentication and authorization tests.
-- [ ] **P3-T7** Create `docs/database.md` from the implemented schema, migrations, relationships, and RLS policies.
-- [ ] **P3-T8** Implement verified bearer-token middleware and request-scoped Supabase access per ADR 0003; test concurrent user isolation.
-- [ ] **P3-T9** Add local migration replay and real RLS/grant tests, including direct unauthorized Data API calls.
-- [ ] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations; completing the place-related boundaries depends on the provider decision in P5-T8.
-- [ ] **P3-T11** Add startup environment validation and the common API error/request-ID contract.
+- [x] **P3-T1** Create and document the Supabase project and migrations.
+- [x] **P3-T2** Create the initial tables and constraints.
+- [x] **P3-T3** Enable and test Row Level Security policies.
+- [x] **P3-T4** Implement registration, login, logout, and persistent sessions.
+- [x] **P3-T5** Implement protected routes and profile management.
+- [x] **P3-T6** Add authentication and authorization tests.
+- [x] **P3-T7** Create `docs/database.md` from the implemented schema, migrations, relationships, and RLS policies.
+- [x] **P3-T8** Implement verified bearer-token middleware and request-scoped Supabase access per ADR 0003; test concurrent user isolation.
+- [x] **P3-T9** Add local migration replay and real RLS/grant tests, including direct unauthorized Data API calls.
+- [x] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations; completing the place-related boundaries depends on the provider decision in P5-T8.
+- [x] **P3-T11** Add startup environment validation and the common API error/request-ID contract.
 
 ## Phase 4 - Trip planning without AI
 

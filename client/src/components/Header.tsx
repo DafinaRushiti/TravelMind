@@ -1,9 +1,21 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { supabase } from '@/lib/supabase'
 
 interface HeaderProps { onOpenMenu: () => void; menuOpen: boolean }
 
 export function Header({ onOpenMenu, menuOpen }: HeaderProps) {
+  const navigate = useNavigate()
+  const [signoutError, setSignoutError] = useState(false)
+  async function signOut() {
+    if (!supabase) return
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) setSignoutError(true)
+    else navigate('/login', { replace: true })
+  }
   return (
     <header className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:gap-6 sm:px-7">
       <Button type="button" variant="ghost" size="icon" onClick={onOpenMenu} aria-label="Open menu" aria-controls="app-sidebar" aria-expanded={menuOpen} className="shrink-0 text-slate-700 md:hidden"><span aria-hidden="true">☰</span></Button>
@@ -30,16 +42,9 @@ export function Header({ onOpenMenu, menuOpen }: HeaderProps) {
 
         <div className="hidden h-9 w-px bg-slate-200 sm:block" aria-hidden="true" />
 
-        <div className="flex items-center gap-3 rounded-xl p-1.5 pr-2 text-left" aria-label="Demo profile">
-          <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-teal-100 to-sky-100 text-sm font-bold text-teal-900">AJ</span>
-          <span className="hidden sm:block">
-            <span className="block text-sm font-bold text-slate-900">Alex Johnson</span>
-            <span className="block text-xs text-slate-500">Demo traveler</span>
-          </span>
-          <svg viewBox="0 0 20 20" className="hidden size-4 text-slate-400 sm:block" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="m6 8 4 4 4-4" />
-          </svg>
-        </div>
+        {signoutError && <span role="alert" className="text-xs text-red-700">Could not sign out</span>}
+        <Link to="/profile" className="text-sm font-semibold text-teal-700 hover:underline">Profile</Link>
+        <Button type="button" variant="outline" size="sm" onClick={signOut}>Sign out</Button>
       </div>
     </header>
   )

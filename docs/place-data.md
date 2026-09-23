@@ -1,6 +1,6 @@
 # Place data and persistence decision
 
-Status: investigation completed 2026-09-22; permanent POI storage arrangement remains unresolved. No provider integration or commercial agreement exists in this repository.
+Status: Geoapify Free selected for saved POIs on 2026-09-23 in [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md). Provider integration is not implemented yet. Recheck current terms before public deployment.
 
 ## Verified provider behavior
 
@@ -10,23 +10,34 @@ Status: investigation completed 2026-09-22; permanent POI storage arrangement re
 
 Sources: [Search Box restrictions](https://docs.mapbox.com/api/search/search-box/), [Geocoding storage and feature types](https://docs.mapbox.com/api/search/geocoding/). Recheck these before integration; account-specific permissions have not been verified.
 
-## Preferred candidate: Geoapify Free
+## Selected saved-POI source: Geoapify Free
 
-Recorded 2026-09-22: evaluate **Geoapify's free plan for saved restaurants and attractions**, while retaining Mapbox for maps and routing. This is the preferred candidate, not an implemented integration or a finalized provider switch.
+Geoapify was identified as the preferred candidate on 2026-09-22 and selected on 2026-09-23 after the coverage and terms check below. Integration has not been implemented.
 
 The pricing checked during the review lists $0, 3,000 credits/day, and no credit card required. Credits are not necessarily equivalent to requests. The Places API permits storing results, subject to applicable attribution and underlying data-license obligations. Sources: [Geoapify pricing](https://www.geoapify.com/pricing/) and [Places API](https://www.geoapify.com/places-api/). Recheck these terms before adoption.
 
-Before finalizing place-related database fields, test restaurant/attraction coverage in two or three intended destinations, check available fields, and document attribution/storage requirements. Start with the free plan; no paid subscription is selected. Track this through **P5-T8** in [the roadmap prerequisite section](phases.md#prerequisite---before-phase-3-place-related-schema). Its stable ID is retained, but evaluation precedes the place-related schema work in P3-T10 and P3-T2; actual integration remains in Phase 5.
+Rechecked 2026-09-23: Geoapify still lists 3,000 daily free credits, up to 5 requests/second, and "Limited Commercial Use" on the free tier. Its Places API FAQ explicitly permits caching, storing, and redistributing results, but requires OpenStreetMap attribution and additionally Geoapify attribution on the free tier. A Places query of up to 20 results normally costs one credit; larger responses cost more. These are provider statements, not a guarantee that every individual result has the same underlying license. Sources: [pricing](https://www.geoapify.com/pricing/), [Places storage and attribution FAQ](https://www.geoapify.com/places-api/), [credit details](https://www.geoapify.com/pricing-details/).
+
+The coverage check below used a server-only Geoapify API key. Keep provider-derived columns limited to the approved, attributed fields in ADR 0004.
+
+Coverage sample on 2026-09-23 used the user's server-only key, six Places API searches with a 2 km radius and a 20-result limit around each city center. No key or raw response was saved:
+
+| City | `tourism.sights` | `catering.restaurant` |
+| --- | ---: | ---: |
+| Barcelona | 20/20 named | 19/20 named |
+| Rome | 20/20 named | 20/20 named |
+| Pristina | 20/20 named | 20/20 named |
+
+These counts hit the query limit, so they show usable sample coverage, **not** exhaustive place counts or a quality/ranking guarantee. Names in the first results ranged from landmarks/memorials to small local venues. A sampled response included `place_id`, `name`, `lat`, `lon`, `categories`, address fields, and `datasource.sourcename=openstreetmap`. Store only the fields needed for the feature, plus provenance and retrieval time; do not store raw `details` payloads by default. Attribution to both OpenStreetMap and Geoapify is required on the free plan. The user approved the free-first choice; see ADR 0004.
+
+The P5-T8 evaluation is complete; actual integration remains in Phase 5. No paid subscription is selected.
 
 ## Implementation boundary
 
-Keep Mapbox for maps and routing as planned. For persisted destination city/address results, use eligible permanent geocoding and record their provenance. Before persisting POIs, resolve one of these paths:
+Keep Mapbox for maps and routing as planned. For persisted destination city/address results from Mapbox, use eligible permanent geocoding and record provenance. Do not treat temporary Mapbox Search Box POIs as saved-place data.
 
-1. Obtain and document a Mapbox arrangement covering the exact stored POI fields and usage.
-2. Propose a separately licensed POI source with suitable persistence rights, coverage, attribution, and cost. This changes the current provider assumption and requires an explicit decision before adoption.
+Geoapify Free is the selected saved-POI provider under ADR 0004. Mapbox remains the map/routing provider. Finalize only the narrow stored fields recorded in that decision; provider API and UI integration remain Phase 5 work.
 
-No provider switch is selected by this investigation. Resolve this before implementing saved places, and before finalizing provider-derived columns in Phase 3. Independent authentication, UI, and trip work can proceed.
+The original `trip_items` and `favorites` place fields are provisional. Use the narrow Geoapify fields and attribution in ADR 0004; do not assume a Mapbox Search Box ID, re-fetch, or copied text avoids Mapbox's storage restrictions. Avoid durable provider payload logs.
 
-The original `trip_items` and `favorites` place fields are provisional. Do not assume that storing only an ID, re-fetching later, copying values into AI messages, or labelling copied provider data as user-entered avoids the restrictions. Confirm permitted fields, retention, cache behavior, attribution, and use in AI context for the selected arrangement. Avoid durable provider payload logs.
-
-Once resolved, record the source/API, permitted fields, retrieval timestamp, attribution requirements, and applicable storage arrangement in `docs/database.md`. Keep access behind a small place service; a generalized multi-provider framework is unnecessary.
+Record the source/API, permitted fields, retrieval timestamp, and attribution requirements in `docs/database.md` when the place schema is implemented. Keep access behind a small place service; a generalized multi-provider framework is unnecessary.

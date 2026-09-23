@@ -1,9 +1,22 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import App from './App'
 
+jest.mock('./lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
+
+jest.mock('./lib/supabase', () => ({
+  supabase: { auth: {
+    getSession: async () => ({ data: { session: { user: { id: 'test-user' } } } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }),
+  } },
+}))
+
+function renderApp() { return render(<MemoryRouter><App /></MemoryRouter>) }
+
 describe('App shell', () => {
-  it('renders the primary navigation and active dashboard link', () => {
-    render(<App />)
+  it('renders the primary navigation and active dashboard link', async () => {
+    renderApp()
+    await screen.findByRole('navigation', { name: /primary navigation/i })
 
     expect(screen.getByRole('navigation', { name: /primary navigation/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
@@ -14,8 +27,9 @@ describe('App shell', () => {
     expect(screen.getByLabelText('Settings coming later')).toBeInTheDocument()
   })
 
-  it('renders labeled dashboard previews without presenting future services as active', () => {
-    render(<App />)
+  it('renders labeled dashboard previews without presenting future services as active', async () => {
+    renderApp()
+    await screen.findByRole('heading', { name: 'Barcelona Spain' })
 
     expect(screen.getByRole('searchbox', { name: /search destinations/i })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Barcelona Spain' })).toBeInTheDocument()
@@ -24,8 +38,9 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: /Recommended places/i })).toBeInTheDocument()
   })
 
-  it('filters sample map markers and opens a place preview', () => {
-    render(<App />)
+  it('filters sample map markers and opens a place preview', async () => {
+    renderApp()
+    await screen.findByRole('group', { name: /filter sample places/i })
     const filters = screen.getByRole('group', { name: /filter sample places/i })
 
     fireEvent.click(within(filters).getByRole('button', { name: 'Food & Drink' }))
@@ -37,8 +52,9 @@ describe('App shell', () => {
     expect(screen.getByRole('button', { name: 'Close place preview' })).toBeInTheDocument()
   })
 
-  it('opens and closes the mobile navigation menu', () => {
-    render(<App />)
+  it('opens and closes the mobile navigation menu', async () => {
+    renderApp()
+    await screen.findByRole('button', { name: 'Open menu' })
     const menuButton = screen.getByRole('button', { name: 'Open menu' })
     fireEvent.click(menuButton)
     expect(menuButton).toHaveAttribute('aria-expanded', 'true')
