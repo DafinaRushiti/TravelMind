@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 
 jest.mock('./lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
@@ -11,7 +12,7 @@ jest.mock('./lib/supabase', () => ({
   } },
 }))
 
-function renderApp() { return render(<MemoryRouter><App /></MemoryRouter>) }
+function renderApp() { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>) }
 
 describe('App shell', () => {
   it('renders the primary navigation and active dashboard link', async () => {
@@ -20,9 +21,9 @@ describe('App shell', () => {
 
     expect(screen.getByRole('navigation', { name: /primary navigation/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByLabelText('Explore coming later')).toBeInTheDocument()
-    expect(screen.getByLabelText('My Trips coming later')).toBeInTheDocument()
-    expect(screen.getByLabelText('Saved Places coming later')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
+    expect(screen.getByRole('link', { name: 'My Trips' })).toHaveAttribute('href', '/trips')
+    expect(screen.getByRole('link', { name: 'Saved Places' })).toHaveAttribute('href', '/saved')
     expect(screen.getByLabelText('AI Guide coming later')).toBeInTheDocument()
     expect(screen.getByLabelText('Settings coming later')).toBeInTheDocument()
   })

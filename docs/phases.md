@@ -53,29 +53,29 @@ Complete this evaluation before finalizing provider-derived fields in P3-T10 and
 - [x] **P3-T10** Define timezone semantics, ownership/deletion constraints, and provider-derived schema boundaries before finalizing migrations; completing the place-related boundaries depends on the provider decision in P5-T8.
 - [x] **P3-T11** Add startup environment validation and the common API error/request-ID contract.
 
-## Phase 4 - Trip planning without AI
+## Phase 4 - Trip planning without AI — complete
 
-- [ ] **P4-T1** Implement trip CRUD.
-- [ ] **P4-T2** Implement trip days and itinerary-item CRUD.
-- [ ] **P4-T3** Support visit times, duration, and notes.
-- [ ] **P4-T4** Support removing, moving, and reordering itinerary items.
-- [ ] **P4-T5** Add validation, authorization, loading, empty, and error states.
-- [ ] **P4-T6** Add trip-planning tests.
-- [ ] **P4-T7** Update `docs/api.md` and `docs/database.md` with the implemented trip contracts.
-- [ ] **P4-T8** Implement atomic multi-row edits and trip revision checks, including rollback and stale-edit tests.
-- [ ] **P4-T9** Apply query invalidation, account-cache isolation, and bounded list contracts.
+- [x] **P4-T1** Implement trip CRUD.
+- [x] **P4-T2** Implement trip days and itinerary-item CRUD.
+- [x] **P4-T3** Support visit times, duration, and notes.
+- [x] **P4-T4** Support removing, moving, and reordering itinerary items.
+- [x] **P4-T5** Add validation, authorization, loading, empty, and error states.
+- [x] **P4-T6** Add trip-planning tests.
+- [x] **P4-T7** Update `docs/api.md` and `docs/database.md` with the implemented trip contracts.
+- [x] **P4-T8** Implement atomic multi-row edits and trip revision checks, including rollback and stale-edit tests.
+- [x] **P4-T9** Apply query invalidation, account-cache isolation, and bounded list contracts.
 
 ## Phase 5 - Mapbox places and maps
 
 Use the provider decision recorded by prerequisite P5-T8 above; it must be complete before saved-place implementation in P5-T5.
 
 - [ ] **P5-T1** Replace the map placeholder with Mapbox GL JS.
-- [ ] **P5-T2** Implement destination and place search.
+- [x] **P5-T2** Implement destination and place search.
 - [ ] **P5-T3** Implement markers, selection, focus, and place popups.
 - [ ] **P5-T4** Connect place cards and itinerary items to map selection.
-- [ ] **P5-T5** Support saving and adding real places through backend services.
+- [x] **P5-T5** Support saving and adding real places through backend services.
 - [ ] **P5-T6** Add Mapbox integration tests with external calls mocked.
-- [ ] **P5-T7** Update `docs/api.md` with the implemented place contracts.
+- [x] **P5-T7** Update `docs/api.md` with the implemented place contracts.
 - [ ] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
 
 ## Phase 6 - Routing

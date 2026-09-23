@@ -1,28 +1,43 @@
 import './App.css'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthPage } from './components/AuthPage'
 import { Dashboard } from './components/Dashboard'
 import { ProfilePage } from './components/ProfilePage'
+import { TripsPage } from './components/TripsPage'
+import { TripDetailsPage } from './components/TripDetailsPage'
+import { SavedPlacesPage } from './components/SavedPlacesPage'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { supabase } from './lib/supabase'
 
+const ExplorePage = lazy(() => import('./components/ExplorePage').then(module => ({ default: module.ExplorePage })))
+
 function App() {
+  const queryClient = useQueryClient()
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const previousUserId = useRef<string | null>(null)
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
     let active = true
+    function acceptSession(nextSession: Session | null) {
+      const nextUserId = nextSession?.user.id ?? null
+      if (previousUserId.current && previousUserId.current !== nextUserId) queryClient.clear()
+      previousUserId.current = nextUserId
+      setSession(nextSession)
+      setLoading(false)
+    }
     supabase.auth.getSession().then(({ data }) => {
-      if (active) { setSession(data.session); setLoading(false) }
+      if (active) acceptSession(data.session)
     }).catch(() => { if (active) setLoading(false) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) { setSession(nextSession); setLoading(false) }
+      if (active) acceptSession(nextSession)
     })
     return () => { active = false; subscription.unsubscribe() }
-  }, [])
+  }, [queryClient])
 
   if (loading) return <div role="status" className="grid min-h-screen place-items-center text-slate-600">Loading your session…</div>
 
@@ -32,6 +47,10 @@ function App() {
       <Route path="/register" element={session ? <Navigate to="/" replace /> : <AuthPage mode="register" />} />
       <Route path="/" element={session ? <DashboardLayout><Dashboard /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/profile" element={session ? <ProfilePage session={session} /> : <Navigate to="/login" replace />} />
+      <Route path="/trips" element={session ? <DashboardLayout><TripsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/trips/:tripId" element={session ? <DashboardLayout><TripDetailsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/explore" element={session ? <DashboardLayout><Suspense fallback={<p role="status" className="p-8 text-slate-600">Loading Explore…</p>}><ExplorePage session={session} /></Suspense></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/saved" element={session ? <DashboardLayout><SavedPlacesPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to={session ? '/' : '/login'} replace />} />
     </Routes>
   )

@@ -1,0 +1,60 @@
+import { useEffect, useRef } from 'react'
+import mapboxgl from 'mapbox-gl'
+import 'mapbox-gl/dist/mapbox-gl.css'
+import { mapboxToken } from '../lib/mapbox-config'
+
+export interface MapPlace { id: string; name: string; longitude: number; latitude: number }
+
+export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange }: {
+  center: [number, number]; places: MapPlace[]; selectedId: string | null;
+  onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<mapboxgl.Map | null>(null)
+  const markerRefs = useRef<mapboxgl.Marker[]>([])
+  const popupRef = useRef<mapboxgl.Popup | null>(null)
+
+  useEffect(() => {
+    if (!mapboxToken || !containerRef.current) return
+    const map = new mapboxgl.Map({
+      accessToken: mapboxToken, container: containerRef.current,
+      style: 'mapbox://styles/mapbox/streets-v12', center, zoom: 12,
+    })
+    map.addControl(new mapboxgl.NavigationControl(), 'bottom-right')
+    map.on('moveend', () => { const next = map.getCenter(); onCenterChange([next.lng, next.lat]) })
+    mapRef.current = map
+    return () => { popupRef.current?.remove(); markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = []; map.remove(); mapRef.current = null }
+  }, [])
+
+  useEffect(() => { mapRef.current?.flyTo({ center, zoom: 12 }) }, [center[0], center[1]])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    popupRef.current?.remove()
+    popupRef.current = null
+    markerRefs.current.forEach(marker => marker.remove())
+    markerRefs.current = places.map(place => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = `size-9 rounded-full border-2 border-white shadow-lg ${place.id === selectedId ? 'bg-orange-500' : 'bg-teal-700'}`
+      button.textContent = '●'
+      button.style.color = 'white'
+      button.setAttribute('aria-label', `Select ${place.name} on map`)
+      button.addEventListener('click', () => onSelect(place.id))
+      return new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
+    })
+    const selected = places.find(place => place.id === selectedId)
+    if (selected) {
+      const content = document.createElement('div')
+      content.className = 'font-semibold text-slate-900'
+      content.textContent = selected.name
+      popupRef.current = new mapboxgl.Popup({ offset: 24 }).setLngLat([selected.longitude, selected.latitude]).setDOMContent(content).addTo(map)
+      map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
+    }
+    return () => { popupRef.current?.remove(); popupRef.current = null; markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = [] }
+  }, [places, selectedId, onSelect])
+
+  if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">Map setup pending: add a public Mapbox token to client/.env and restart Vite.</div>
+  return <div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />
+}

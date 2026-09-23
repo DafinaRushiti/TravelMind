@@ -1,18 +1,20 @@
 import { Brand } from './Brand'
 import { NavigationIcon } from './NavigationIcon'
 import { Button } from '@/components/ui/button'
+import { Link, useLocation } from 'react-router-dom'
 
 const navigationItems = [
-  { label: 'Dashboard', icon: 'dashboard', active: true },
-  { label: 'Explore', icon: 'explore', active: false },
-  { label: 'My Trips', icon: 'trips', active: false },
-  { label: 'Saved Places', icon: 'saved', count: 12, active: false },
-  { label: 'AI Guide', icon: 'guide', active: false },
+  { label: 'Dashboard', icon: 'dashboard', path: '/' },
+  { label: 'Explore', icon: 'explore', path: '/explore' },
+  { label: 'My Trips', icon: 'trips', path: '/trips' },
+  { label: 'Saved Places', icon: 'saved', path: '/saved' },
+  { label: 'AI Guide', icon: 'guide' },
 ] as const
 
 interface SidebarProps { open: boolean; onClose: () => void }
 
 export function Sidebar({ open, onClose }: SidebarProps) {
+  const location = useLocation()
   return (
     <aside id="app-sidebar" className={`fixed inset-y-0 left-0 z-40 isolate flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-transform md:sticky md:top-0 md:bottom-auto md:z-auto md:h-screen md:self-start md:translate-x-0 md:visible md:shadow-none ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
       <img src="/images/sidebar-contours.svg" alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-12 z-0 w-full select-none" />
@@ -25,7 +27,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <ul className="space-y-1.5">
           {navigationItems.map((item) => (
             <li key={item.label}>
-              {item.active ? <a href="/" onClick={onClose} aria-current="page" className="flex items-center gap-3 rounded-xl bg-teal-50 px-3 py-3 text-sm font-semibold text-teal-800"><NavigationIcon name={item.icon} /><span>{item.label}</span></a> :
+              {'path' in item ? <Link to={item.path} onClick={onClose} aria-current={location.pathname === item.path ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${location.pathname === item.path ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-50'}`}><NavigationIcon name={item.icon} /><span>{item.label}</span></Link> :
                 <span className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-500" aria-label={`${item.label} coming later`}><NavigationIcon name={item.icon} /><span>{item.label}</span>{'count' in item && <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">Sample</span>}</span>}
             </li>
           ))}

@@ -1,6 +1,6 @@
 # Implemented database schema
 
-Status: all three migrations were replayed and RLS-tested locally, linted, and applied to hosted TravelMind on 2026-09-23. Remote history matches local with no pending migration. A real-account hosted profile UI smoke test remains recommended.
+Status: all migrations through `20260923170005` were replayed and tested locally, linted, and applied to hosted TravelMind on 2026-09-23. A follow-up dry run reported no pending migrations. A real-account hosted profile/trip/Explore/saved-place UI smoke test remains recommended.
 
 ## Profiles
 
@@ -16,7 +16,7 @@ Migration: `supabase/migrations/20260923160253_trip_planning_core.sql`.
 
 `trips` belongs to `auth.users` through `user_id` (`ON DELETE CASCADE`). It stores user-entered title/destination, destination timezone, inclusive local start/end `date`, lifecycle status, a nonnegative revision, and audit timestamps. End date cannot precede start date; title and destination lengths are bounded; timezone must be recognized by PostgreSQL's timezone-name catalog. The revision starts at zero and will be advanced by atomic Phase 4 mutation functions, not client-supplied updates.
 
-`trip_days` belongs to a trip (`ON DELETE CASCADE`), with positive `day_number` and unique `(trip_id, date)` and `(trip_id, day_number)`. `trip_items` belongs to a day (`ON DELETE CASCADE`) with user-entered title, unique nonnegative position per day, optional local `time` start, optional positive duration, and bounded notes. Provider-derived place fields are deliberately absent until their Phase 5 integration. Phase 4 mutation functions must also enforce cross-table date-range rules and revision updates; direct writes are closed meanwhile.
+`trip_days` belongs to a trip (`ON DELETE CASCADE`), with positive `day_number` and unique `(trip_id, date)` and `(trip_id, day_number)`. `trip_items` belongs to a day (`ON DELETE CASCADE`) with user-entered title, unique nonnegative position per day, optional local `time` start, optional positive duration, and bounded notes. Provider-derived place fields are deliberately absent until their Phase 5 integration. Phase 4 day/item mutations enforce cross-table date-range rules and revision updates; direct table writes remain closed.
 
 Only `authenticated` receives `SELECT` grants on these three tables. RLS permits the owner to read trips and descendants; anonymous and other users cannot read them. No direct `INSERT`, `UPDATE`, or `DELETE` grant is given to ordinary users; future mutations must use narrowly authorized functions. `service_role` has explicit fixture/admin grants but is not used for ordinary requests. Local direct Data API tests cover grants, ownership isolation, date order, uniqueness, and duration constraints.
 
@@ -32,6 +32,34 @@ Migration: `supabase/migrations/20260923161356_favorites.sql`.
 
 `favorites` belongs to `auth.users` (`ON DELETE CASCADE`) and stores only Geoapify place ID, name, coordinates, primary category, compact address, fixed Geoapify/OpenStreetMap provenance, and retrieval time. The `(user_id, provider, external_place_id)` pair is unique; coordinates and text lengths are constrained. Do not save raw provider payloads. Geoapify and OpenStreetMap attribution is required wherever this data is displayed, under [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md).
 
-Authenticated users can read only their own favorites through RLS. Direct writes are closed until a Phase 5 backend service validates provider responses and authorized persistence. Local direct Data API tests cover isolation, grants, uniqueness, and coordinate bounds.
+Authenticated users can read only their own favorites through RLS. Direct table writes are closed; the Phase 5 Express service validates Geoapify details before calling the owner-scoped mutation function. Local direct Data API tests cover isolation, grants, uniqueness, and coordinate bounds.
+
+Migration `supabase/migrations/20260923170004_favorite_mutations.sql` adds authenticated owner-scoped save and delete RPCs. Save derives `user_id` from `auth.uid()`, fixes provider/source provenance, records retrieval time in the database, and upserts on `(user_id, provider, external_place_id)`. Delete requires the same owner. Ordinary direct table writes remain denied. An authenticated caller can invoke the RPC directly for their own row, so only the Express API path guarantees a fresh, validated Geoapify details lookup; never treat arbitrary directly written favorite metadata as independently verified provider output. Real-token integration tests cover own-row CRUD, cross-user isolation, and denied direct table writes.
 
 AI conversation/proposal tables are deferred until their features in Phases 7–9; none are represented as implemented here.
+
+## Trip CRUD functions
+
+Migration: `supabase/migrations/20260923170000_trip_crud.sql` (local verification complete; applied to hosted TravelMind).
+
+`public.create_trip`, `public.update_trip`, and `public.delete_trip` are authenticated, security-invoker RPC wrappers. Their narrowly scoped implementations live in non-exposed `private` schema, run as security-definer with an empty search path, derive the caller from `auth.uid()`, and explicitly check ownership. Ordinary users still have no direct table write grants. Updates and deletes lock the owned trip row and compare `expected_revision`; updates increment it in the same transaction. Date changes cannot exclude an already planned day. Deletes cascade through days and items. The functions expose no user-ID argument, so a caller cannot assign another owner.
+
+Local integration tests use real Supabase Auth tokens through Express to verify CRUD, cross-user isolation, direct Data API write rejection, and stale-revision conflicts.
+
+## Itinerary CRUD functions
+
+Migration: `supabase/migrations/20260923170001_itinerary_crud.sql` (applied to hosted TravelMind).
+
+Authenticated RPC wrappers create, update, and delete trip days and items. The implementations live in the non-exposed `private` schema, derive the user through `auth.uid()`, lock the owned parent trip, compare its revision, and increment it in the same transaction. Days must fall within the parent trip's date range; a day number is calculated from the trip start date. New items append after the current maximum position. Deleting a day cascades to its items. All results are constrained by the existing table checks, unique indexes, and RLS/read grants. Direct table writes are still denied.
+
+## Atomic item moving and reordering
+
+Migration: `supabase/migrations/20260923170002_move_trip_item.sql` (applied to hosted TravelMind).
+
+The authenticated `public.move_trip_item` wrapper invokes a private, owner-checked transaction. It locks the parent trip and checks its revision, verifies that the target day belongs to that trip, temporarily shifts positions above the existing range, and then assigns dense zero-based positions in the source and target days. This avoids intermediate collisions with the immediate `(trip_day_id, position)` uniqueness constraint. An invalid target position or stale revision rolls back the entire operation. Local real-token tests cover cross-user denial, same-day reorder, cross-day move, compacted positions, invalid-position rollback, and stale revision.
+
+Migration `supabase/migrations/20260923170003_recompute_day_numbers.sql` updates the private trip-edit function so changing a trip's start date recomputes existing day numbers atomically. It also uses temporary numbers to avoid uniqueness collisions. A rejected date range leaves both the trip and days unchanged; local integration tests cover both outcomes.
+
+## Provider-backed itinerary stops
+
+Migration `supabase/migrations/20260923170005_itinerary_places.sql` adds nullable, narrow Geoapify place snapshot fields to `trip_items`: provider/source, place ID, coordinates, category, address, and retrieval timestamp. A completeness check requires these fields to be consistently absent for manual items or present for Geoapify-backed items. The snapshot remains after a favorite is removed; favorites and trip stops have independent lifecycles. The authenticated `add_place_trip_item` RPC locks the owned trip, checks its expected revision, appends one item, and stores the snapshot in one transaction. Express first verifies Geoapify details; a directly called RPC still enforces ownership but cannot independently prove provider authenticity. Local real-token tests cover place insertion, stale/cross-user denial, and preservation after unsaving.

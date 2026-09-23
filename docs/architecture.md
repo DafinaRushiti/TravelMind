@@ -28,6 +28,8 @@ Express backend
 
 The client never receives private service credentials. OpenRouter and sensitive Mapbox operations belong on the server.
 
+Express is TravelMind's application backend. The browser uses Supabase only for Auth sign-in and session refresh; all intended application data requests, including trips and profiles, go through Express. Express uses Supabase PostgreSQL as the database with the caller's verified identity. Narrow PostgreSQL functions provide atomic transactions and ownership checks where direct table writes are intentionally closed. Because exposed RPC wrappers can still be called directly through Supabase's Data API, they must enforce authorization themselves; the React app does not call them directly. No Supabase Edge Functions are part of the current backend.
+
 ## Business-logic boundary
 
 Manual UI operations and AI-requested operations must call the same backend services. For example, both a form action and an approved AI tool call should eventually invoke the same trip service method.

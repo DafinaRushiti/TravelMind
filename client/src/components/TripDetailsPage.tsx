@@ -1,0 +1,109 @@
+import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { Link, useParams } from 'react-router-dom'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { tripRequest, type Trip } from './TripsPage'
+import { authenticatedRequest } from '../lib/authenticated-api'
+import type { MapPlace } from './MapboxMap'
+
+const MapboxMap = lazy(() => import('./MapboxMap').then(module => ({ default: module.MapboxMap })))
+interface TripItem { id: string; title: string; position: number; start_time: string | null; duration_minutes: number | null; notes: string | null; place_provider: string | null; place_address: string | null; place_latitude: number | null; place_longitude: number | null }
+interface TripDay { id: string; date: string; day_number: number; items: TripItem[] }
+interface Itinerary { trip: Trip; days: TripDay[] }
+interface SavedPlace { id: string; external_place_id: string; name: string }
+interface ItemDraft { title: string; start_time: string; duration_minutes: string; notes: string }
+const emptyItem: ItemDraft = { title: '', start_time: '', duration_minutes: '', notes: '' }
+
+export function TripDetailsPage({ session }: { session: Session }) {
+  const { tripId } = useParams()
+  const queryClient = useQueryClient()
+  const [date, setDate] = useState('')
+  const [editedDate, setEditedDate] = useState('')
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [draft, setDraft] = useState<ItemDraft>(emptyItem)
+  const [editingItem, setEditingItem] = useState<TripItem | null>(null)
+  const [favoritePage, setFavoritePage] = useState(1)
+  const [selectedFavorite, setSelectedFavorite] = useState('')
+  const [selectedMapItem, setSelectedMapItem] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+  const queryKey = ['itinerary', session.user.id, tripId]
+  const itinerary = useQuery({
+    queryKey,
+    queryFn: () => tripRequest<Itinerary>(session, `/api/trips/${tripId}/itinerary`),
+    enabled: Boolean(tripId),
+  })
+  const change = useMutation({
+    mutationFn: async ({ path, method, body }: { path: string; method: string; body: Record<string, unknown> }) =>
+      tripRequest<unknown>(session, path, { method, body: JSON.stringify({ ...body, expected_revision: itinerary.data?.trip.revision }) }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] }),
+      ])
+    },
+  })
+  async function mutate(path: string, method: string, body: Record<string, unknown>) {
+    setActionError('')
+    try { await change.mutateAsync({ path, method, body }); return true }
+    catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Could not save this itinerary change.')
+      await queryClient.invalidateQueries({ queryKey })
+      return false
+    }
+  }
+  async function addDay(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (await mutate(`/api/trips/${tripId}/days`, 'POST', { date })) setDate('')
+  }
+  async function saveItem(event: FormEvent<HTMLFormElement>, dayId: string) {
+    event.preventDefault()
+    const body = {
+      title: draft.title.trim(), start_time: draft.start_time || null,
+      duration_minutes: draft.duration_minutes ? Number(draft.duration_minutes) : null,
+      notes: draft.notes.trim() || null,
+    }
+    const path = editingItem ? `/api/trip-items/${editingItem.id}` : `/api/trip-days/${dayId}/items`
+    if (await mutate(path, editingItem ? 'PUT' : 'POST', body)) { setDraft(emptyItem); setEditingItem(null) }
+  }
+  const data = itinerary.data
+  const day = data?.days.find(value => value.id === selectedDay) ?? data?.days[0]
+  const mappedItems = data?.days.flatMap(value => value.items.filter(item => typeof item.place_latitude === 'number' && typeof item.place_longitude === 'number')) ?? []
+  const mapPlaces: MapPlace[] = mappedItems.map(item => ({ id: item.id, name: item.title, latitude: item.place_latitude!, longitude: item.place_longitude! }))
+  const mapItem = mapPlaces.find(value => value.id === selectedMapItem) ?? mapPlaces[0]
+  const favorites = useQuery({
+    queryKey: ['favorites', session.user.id, favoritePage],
+    queryFn: () => authenticatedRequest<{ favorites: SavedPlace[]; hasMore: boolean }>(session, `/api/favorites?page=${favoritePage}`),
+    enabled: Boolean(day),
+  })
+
+  return <div className="mx-auto max-w-7xl space-y-6">
+    <Link to="/trips" className="text-sm font-semibold text-teal-800 hover:underline">← My Trips</Link>
+    {itinerary.isPending ? <p role="status" className="rounded-2xl bg-white p-8">Loading itinerary…</p> : itinerary.isError ?
+      <div role="alert" className="rounded-2xl bg-white p-8">Could not load this trip. <Button variant="outline" onClick={() => void itinerary.refetch()}>Try again</Button></div> : data && <>
+      <header className="rounded-2xl bg-gradient-to-r from-sky-100 via-teal-50 to-white p-6 sm:p-8">
+        <p className="text-xs font-bold uppercase tracking-widest text-teal-700">{data.trip.status} trip</p>
+        <h1 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl">{data.trip.title}</h1>
+        <p className="mt-2 text-slate-700">{data.trip.destination_name}{data.trip.destination_country ? `, ${data.trip.destination_country}` : ''} · {data.trip.start_date} – {data.trip.end_date}</p>
+        <p className="mt-1 text-sm text-slate-600">Times are local to {data.trip.destination_timezone}.</p>
+      </header>
+      {actionError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{actionError}</p>}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <section className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" aria-label="Trip itinerary">
+          <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">Itinerary</h2><form onSubmit={addDay} className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="new-trip-day">Add day date</label><Input id="new-trip-day" type="date" min={data.trip.start_date} max={data.trip.end_date} value={date} onChange={event => setDate(event.target.value)} required /><Button disabled={change.isPending}>Add day</Button></form></div>
+          {data.days.length === 0 ? <p className="rounded-xl bg-slate-50 p-5 text-slate-600">No days planned yet. Add a date above to start your itinerary.</p> : <>
+            <div className="flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Trip days">{data.days.map(value => <Button key={value.id} type="button" variant={day?.id === value.id ? 'secondary' : 'outline'} aria-pressed={day?.id === value.id} onClick={() => { setSelectedDay(value.id); setEditingItem(null); setDraft(emptyItem) }} className="shrink-0">Day {value.day_number} · {value.date}</Button>)}</div>
+            {day && <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-slate-900">Day {day.day_number} · {day.date}</h3><Button type="button" variant="ghost" className="text-red-700" disabled={change.isPending} onClick={() => { if (window.confirm('Remove this day and all its items?')) void mutate(`/api/trip-days/${day.id}`, 'DELETE', {}) }}>Remove day</Button></div>
+              <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void mutate(`/api/trip-days/${day.id}`, 'PUT', { date: editedDate }) }}><label className="text-sm font-medium text-slate-700">Change day date<Input className="mt-1" type="date" min={data.trip.start_date} max={data.trip.end_date} value={editedDate} onChange={event => setEditedDate(event.target.value)} required /></label><Button type="submit" variant="outline" disabled={change.isPending || !editedDate || editedDate === day.date}>Save date</Button></form>
+              {day.items.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-slate-600">No stops yet. Add the first activity below.</p> : <ol className="space-y-3">{day.items.map(value => <li key={value.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-3"><div><p className="font-semibold text-slate-950">{value.title}</p><p className="mt-1 text-sm text-slate-600">{value.start_time ? value.start_time.slice(0, 5) : 'Time not set'}{value.duration_minutes ? ` · ${value.duration_minutes} min` : ''}</p>{value.place_address && <p className="mt-1 text-sm text-slate-600">{value.place_address}</p>}{value.place_provider && <p className="mt-1 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify</p>}{value.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{value.notes}</p>}</div><div className="flex flex-wrap gap-1">{typeof value.place_latitude === 'number' && typeof value.place_longitude === 'number' && <Button type="button" variant="outline" onClick={() => { setSelectedMapItem(value.id); document.getElementById('trip-map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }}>View on map</Button>}<Button type="button" variant="outline" onClick={() => { setEditingItem(value); setDraft({ title: value.title, start_time: value.start_time?.slice(0, 5) ?? '', duration_minutes: value.duration_minutes?.toString() ?? '', notes: value.notes ?? '' }) }}>Edit</Button><Button type="button" variant="ghost" className="text-red-700" disabled={change.isPending} onClick={() => { if (window.confirm(`Remove ${value.title}?`)) void mutate(`/api/trip-items/${value.id}`, 'DELETE', {}) }}>Remove</Button></div></div><div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" size="sm" variant="outline" aria-label={`Move ${value.title} up`} disabled={change.isPending || value.position === 0} onClick={() => void mutate(`/api/trip-items/${value.id}/move`, 'POST', { target_day_id: day.id, target_position: value.position - 1 })}>↑</Button><Button type="button" size="sm" variant="outline" aria-label={`Move ${value.title} down`} disabled={change.isPending || value.position === day.items.length - 1} onClick={() => void mutate(`/api/trip-items/${value.id}/move`, 'POST', { target_day_id: day.id, target_position: value.position + 1 })}>↓</Button>{data.days.length > 1 && <label className="text-sm text-slate-600">Move to day <select aria-label={`Move ${value.title} to day`} className="ml-1 rounded-md border border-slate-200 bg-white px-2 py-1" value={day.id} disabled={change.isPending} onChange={event => { const target = data.days.find(candidate => candidate.id === event.target.value); if (target) void mutate(`/api/trip-items/${value.id}/move`, 'POST', { target_day_id: target.id, target_position: target.items.length }) }}>{data.days.map(candidate => <option key={candidate.id} value={candidate.id}>Day {candidate.day_number}</option>)}</select></label>}</div></li>)}</ol>}
+              <div className="rounded-xl border border-teal-100 bg-teal-50 p-4"><h4 className="font-bold text-slate-900">Add a saved place</h4><p className="mt-1 text-sm text-slate-600">Choose a place you saved in Explore. We refresh its details before adding it.</p>{favorites.isPending ? <p role="status" className="mt-3 text-sm text-slate-600">Loading saved places…</p> : favorites.isError ? <p role="alert" className="mt-3 text-sm text-red-700">Could not load saved places.</p> : <><div className="mt-3 flex flex-wrap gap-2"><label className="sr-only" htmlFor="saved-place-choice">Saved place</label><select id="saved-place-choice" className="min-h-10 min-w-48 flex-1 rounded-md border border-slate-200 bg-white px-3" value={selectedFavorite} onChange={event => setSelectedFavorite(event.target.value)}><option value="">Select a saved place</option>{favorites.data?.favorites.map(value => <option key={value.id} value={value.external_place_id}>{value.name}</option>)}</select><Button type="button" disabled={!selectedFavorite || change.isPending} onClick={() => { void mutate(`/api/trip-days/${day.id}/places`, 'POST', { place_id: selectedFavorite }).then(saved => { if (saved) setSelectedFavorite('') }) }}>Add to day</Button></div><div className="mt-2 flex items-center gap-3"><Button type="button" size="sm" variant="ghost" disabled={favoritePage === 1} onClick={() => setFavoritePage(favoritePage - 1)}>Previous places</Button><span className="text-xs text-slate-500">Page {favoritePage}</span><Button type="button" size="sm" variant="ghost" disabled={!favorites.data?.hasMore} onClick={() => setFavoritePage(favoritePage + 1)}>More places</Button></div></>}</div>
+              <form onSubmit={event => void saveItem(event, day.id)} className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2"><h4 className="font-bold text-slate-900 sm:col-span-2">{editingItem ? 'Edit activity' : 'Add activity'}</h4><label className="text-sm font-medium">Title<Input className="mt-1 bg-white" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} maxLength={160} required /></label><label className="text-sm font-medium">Local start time<Input className="mt-1 bg-white" type="time" value={draft.start_time} onChange={event => setDraft({ ...draft, start_time: event.target.value })} /></label><label className="text-sm font-medium">Duration (minutes)<Input className="mt-1 bg-white" type="number" min="1" step="1" value={draft.duration_minutes} onChange={event => setDraft({ ...draft, duration_minutes: event.target.value })} /></label><label className="text-sm font-medium sm:col-span-2">Notes<textarea className="mt-1 min-h-20 w-full rounded-md border border-slate-200 bg-white p-3" maxLength={4000} value={draft.notes} onChange={event => setDraft({ ...draft, notes: event.target.value })} /></label><div className="flex gap-2 sm:col-span-2"><Button disabled={change.isPending}>{editingItem ? 'Save activity' : 'Add activity'}</Button>{editingItem && <Button type="button" variant="outline" onClick={() => { setEditingItem(null); setDraft(emptyItem) }}>Cancel</Button>}</div></form>
+            </div>}
+          </>}
+        </section>
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">Trip at a glance</h2><p className="mt-3 text-sm text-slate-600">{data.days.length} planned {data.days.length === 1 ? 'day' : 'days'} · {data.days.reduce((count, value) => count + value.items.length, 0)} activities</p>{mapItem ? <div id="trip-map" className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapItem.longitude, mapItem.latitude]} places={mapPlaces} selectedId={mapItem.id} onSelect={setSelectedMapItem} onCenterChange={() => undefined} /></Suspense></div><p className="p-3 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify · Mapbox</p></div> : <p className="mt-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Add a saved place to see your stops on a map. Travel times are not estimated.</p>}</aside>
+      </div>
+    </>}
+  </div>
+}

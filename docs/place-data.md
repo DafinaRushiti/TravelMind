@@ -1,6 +1,6 @@
 # Place data and persistence decision
 
-Status: Geoapify Free selected for saved POIs on 2026-09-23 in [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md). Provider integration is not implemented yet. Recheck current terms before public deployment.
+Status: Geoapify Free selected for saved POIs on 2026-09-23 in [ADR 0004](decisions/0004-use-geoapify-for-saved-pois.md). Authenticated POI and Mapbox destination searches, Explore, owner-scoped saved places, and verified place-backed itinerary stops are implemented. Full browser-map verification and map/itinerary selection polish remain Phase 5 work. Recheck current terms before public deployment.
 
 ## Verified provider behavior
 
@@ -12,7 +12,7 @@ Sources: [Search Box restrictions](https://docs.mapbox.com/api/search/search-box
 
 ## Selected saved-POI source: Geoapify Free
 
-Geoapify was identified as the preferred candidate on 2026-09-22 and selected on 2026-09-23 after the coverage and terms check below. Integration has not been implemented.
+Geoapify was identified as the preferred candidate on 2026-09-22 and selected on 2026-09-23 after the coverage and terms check below. Backend search, verified save, and saved-place display are implemented.
 
 The pricing checked during the review lists $0, 3,000 credits/day, and no credit card required. Credits are not necessarily equivalent to requests. The Places API permits storing results, subject to applicable attribution and underlying data-license obligations. Sources: [Geoapify pricing](https://www.geoapify.com/pricing/) and [Places API](https://www.geoapify.com/places-api/). Recheck these terms before adoption.
 
@@ -30,7 +30,11 @@ Coverage sample on 2026-09-23 used the user's server-only key, six Places API se
 
 These counts hit the query limit, so they show usable sample coverage, **not** exhaustive place counts or a quality/ranking guarantee. Names in the first results ranged from landmarks/memorials to small local venues. A sampled response included `place_id`, `name`, `lat`, `lon`, `categories`, address fields, and `datasource.sourcename=openstreetmap`. Store only the fields needed for the feature, plus provenance and retrieval time; do not store raw `details` payloads by default. Attribution to both OpenStreetMap and Geoapify is required on the free plan. The user approved the free-first choice; see ADR 0004.
 
-The P5-T8 evaluation is complete; actual integration remains in Phase 5. No paid subscription is selected.
+The P5-T8 evaluation is complete. Trip-itinerary place linkage and further map integration remain in Phase 5. No paid subscription is selected.
+
+Save verification uses the Geoapify Places `place_id` as the persisted external ID and queries Place Details with that ID. A live sample on 2026-09-23 found that the returned `details` feature can carry a different `place_id` even when its name and coordinates match the searched place. Therefore, the backend validates the returned named details feature but does not require its `place_id` to equal the lookup ID; it keeps the original Places ID for later lookups and deduplication.
+
+The Phase 5 destination endpoint uses temporary Mapbox Geocoding v6 city results; it does not persist them. Connect it only when the browser map is ready, because Mapbox's geocoding terms require results to be used with a Mapbox map. The server's `MAPBOX_ACCESS_TOKEN` is separate from the browser token: Mapbox URL-restricted tokens rely on a browser referrer and generally cannot be used from a server process. The browser map will use a public token in `VITE_MAPBOX_ACCESS_TOKEN`; local development must allow `http://localhost:5173` if that token is URL-restricted. Sources: [Mapbox Geocoding API](https://docs.mapbox.com/api/search/geocoding/) and [token URL restrictions](https://docs.mapbox.com/accounts/guides/tokens/).
 
 ## Implementation boundary
 

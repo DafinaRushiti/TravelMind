@@ -1,0 +1,90 @@
+import { useState, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { MapboxMap } from './MapboxMap'
+import { apiUrl } from '../lib/api'
+import { mapboxToken } from '../lib/mapbox-config'
+import { authenticatedRequest } from '../lib/authenticated-api'
+
+interface Destination { id: string; name: string; country: string | null; longitude: number; latitude: number }
+interface Coordinates { longitude: number; latitude: number }
+interface Place { id: string; name: string; latitude: number; longitude: number; category: string; address: string | null; attribution: string }
+type Category = 'sights' | 'restaurants' | 'cafes' | 'parks'
+const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks']
+
+async function get<T>(session: Session, path: string): Promise<T> {
+  const response = await fetch(`${apiUrl}${path}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+  if (!response.ok) {
+    let message = 'Search is unavailable. Try again shortly.'
+    try {
+      const body = await response.json() as { error?: { message?: string } }
+      if (body.error?.message) message = body.error.message
+    } catch { /* Keep the safe fallback. */ }
+    throw new Error(message)
+  }
+  return response.json() as Promise<T>
+}
+
+export function ExplorePage({ session }: { session: Session }) {
+  const queryClient = useQueryClient()
+  const [query, setQuery] = useState('')
+  const [destination, setDestination] = useState<Destination | null>(null)
+  const [mapCenter, setMapCenter] = useState<[number, number]>([2.1734, 41.3851])
+  const [searchedCenter, setSearchedCenter] = useState<Coordinates | null>(null)
+  const [category, setCategory] = useState<Category>('sights')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [savedMessage, setSavedMessage] = useState('')
+  const destinations = useMutation({ mutationFn: (text: string) => get<{ destinations: Destination[] }>(session, `/api/destinations/search?q=${encodeURIComponent(text)}`) })
+  const places = useMutation({ mutationFn: ({ center, kind }: { center: Coordinates; kind: Category }) => get<{ places: Place[] }>(session, `/api/places/search?lon=${center.longitude}&lat=${center.latitude}&category=${kind}`) })
+  const save = useMutation({
+    mutationFn: (placeId: string) => authenticatedRequest<{ favorite: { id: string } }>(session, '/api/favorites', { method: 'POST', body: JSON.stringify({ place_id: placeId }) }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['favorites', session.user.id] }); setSavedMessage('Place saved to your collection.') },
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (query.trim().length >= 3 && mapboxToken) destinations.mutate(query.trim())
+  }
+  function choose(next: Destination) {
+    setDestination(next)
+    setMapCenter([next.longitude, next.latitude])
+    setSearchedCenter(next)
+    setSelectedId(null)
+    destinations.reset()
+    places.mutate({ center: next, kind: category })
+  }
+  function chooseCategory(next: Category) {
+    setCategory(next)
+    setSelectedId(null)
+    if (searchedCenter) places.mutate({ center: searchedCenter, kind: next })
+  }
+  function searchArea() {
+    const next = { longitude: mapCenter[0], latitude: mapCenter[1] }
+    setSearchedCenter(next)
+    setSelectedId(null)
+    places.mutate({ center: next, kind: category })
+  }
+  const results = places.data?.places ?? []
+  const selected = results.find(place => place.id === selectedId)
+  const center: [number, number] = destination ? [destination.longitude, destination.latitude] : [2.1734, 41.3851]
+
+  return <div className="mx-auto max-w-[1500px] space-y-5">
+    <div><h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Find your next favorite place</h1><p className="mt-2 text-slate-600">Explore real sights, food, and parks around a destination.</p></div>
+    <form onSubmit={submit} className="flex max-w-2xl gap-2"><label className="sr-only" htmlFor="destination-search">Search destination city</label><Input id="destination-search" className="h-11 bg-white" placeholder="Search a city, e.g. Barcelona" value={query} onChange={event => setQuery(event.target.value)} minLength={3} maxLength={100} disabled={!mapboxToken} required /><Button disabled={!mapboxToken || destinations.isPending} className="h-11 bg-[#075b60] text-white hover:bg-[#074a4f]">Search</Button></form>
+    {!mapboxToken && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Add your public Mapbox token to <code>client/.env</code> as <code>VITE_MAPBOX_ACCESS_TOKEN</code>, then restart the client to enable Explore.</p>}
+    {destinations.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{destinations.error.message}</p>}
+    {destinations.data && <div className="max-w-2xl rounded-xl border border-slate-200 bg-white p-3" aria-label="Destination results">{destinations.data.destinations.length === 0 ? <p className="p-2 text-slate-600">No matching city found.</p> : destinations.data.destinations.map(value => <Button key={value.id} type="button" variant="ghost" className="block w-full text-left" onClick={() => choose(value)}>{value.name}{value.country ? `, ${value.country}` : ''}</Button>)}</div>}
+    <div className="flex justify-end"><Button type="button" variant="outline" onClick={searchArea} disabled={!mapboxToken || places.isPending}>Search this map area</Button></div>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Place category">{categories.map(value => <Button key={value} type="button" variant={category === value ? 'secondary' : 'outline'} aria-pressed={category === value} onClick={() => chooseCategory(value)} className="capitalize">{value}</Button>)}</div>
+    {savedMessage && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{savedMessage}</p>}
+    {save.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{save.error.message}</p>}
+    <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4" aria-label="Place results"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold text-slate-950">{searchedCenter ? 'Places in this area' : 'Discover places'}</h2><span className="text-sm text-slate-500">{results.length} results</span></div>
+        {!searchedCenter ? <p className="rounded-xl bg-slate-50 p-5 text-slate-600">Move the map and select “Search this map area,” or search for a city.</p> : places.isPending ? <p role="status" className="p-5 text-slate-600">Finding places…</p> : places.isError ? <div role="alert" className="p-5 text-red-700">{places.error.message} <Button variant="outline" onClick={() => places.mutate({ center: searchedCenter, kind: category })}>Try again</Button></div> : results.length === 0 ? <p className="p-5 text-slate-600">No {category} found nearby. Try another category.</p> : <ul className="max-h-[640px] space-y-2 overflow-y-auto">{results.map(place => <li key={place.id}><button type="button" onClick={() => setSelectedId(place.id)} aria-pressed={selectedId === place.id} className={`w-full rounded-xl border p-4 text-left transition-colors ${selectedId === place.id ? 'border-teal-600 bg-teal-50' : 'border-slate-200 hover:bg-slate-50'}`}><span className="font-semibold text-slate-950">{place.name}</span><span className="mt-1 block text-sm text-slate-600">{place.address ?? 'Address not available'}</span><span className="mt-2 block text-xs text-slate-500">{place.category}</span></button></li>)}</ul>}
+      </section>
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Explore map"><div className="h-[360px] sm:h-[480px] lg:h-[640px]"><MapboxMap center={center} places={results} selectedId={selectedId} onSelect={setSelectedId} onCenterChange={setMapCenter} /></div>{selected && <div className="border-t border-slate-200 p-4"><h3 className="font-semibold text-slate-950">{selected.name}</h3><p className="text-sm text-slate-600">{selected.address ?? 'Address not available'}</p><Button type="button" className="mt-3 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={save.isPending} onClick={() => { setSavedMessage(''); save.mutate(selected.id) }}>{save.isPending ? 'Saving…' : 'Save place'}</Button></div>}</section>
+    </div>
+    {searchedCenter && <p className="text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map tiles: © Mapbox. Adding places to trips comes next.</p>}
+  </div>
+}

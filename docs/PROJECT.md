@@ -7,7 +7,7 @@
 - Jest testing in both workspaces
 - `GET /api/health` as the initial server endpoint
 
-Phase 3's profile, trip-planning, and Geoapify-favorites tables are in place with constraints and RLS; all three migrations passed local replay/tests and were applied to hosted TravelMind on 2026-09-23. Direct writes to trips, days, items, and favorites remain closed until their authorized services are built. Client-side Supabase registration, login, logout, session restoration, and dashboard route protection are implemented; the user confirmed hosted signup, email confirmation, and login work. The profile page and authenticated Express profile endpoints pass mocked tests and real-token local integration tests; a hosted real-account UI smoke test is still recommended. Geoapify Free is selected for saved POIs under ADR 0004, while Mapbox remains for maps/routing. Trip CRUD, provider integration, OpenRouter, and AI are not implemented yet.
+Phase 3's profile, trip-planning, and Geoapify-favorites tables are in place with constraints and RLS; all three migrations passed local replay/tests and were applied to hosted TravelMind on 2026-09-23. Direct table writes to trips, days, items, and favorites remain closed to ordinary users. Client-side Supabase authentication and protected routes work; the user confirmed hosted signup, email confirmation, and login. The profile page and Express profile endpoints pass local real-token tests. Geoapify Free is selected for saved POIs under ADR 0004, while Mapbox remains for maps/routing. Phase 4 trip and itinerary CRUD, local visit times/durations/notes, and atomic item moving/reordering work through Express and locally tested database RPCs; all Phase 4 migrations are applied to hosted TravelMind. Phase 5 has authenticated destination/POI searches, an Explore screen with a code-split Mapbox map, owner-scoped saved places, and verified place-backed itinerary stops. Both Mapbox tokens are present locally and a backend city lookup succeeded; a browser-map smoke test and map/itinerary interaction polish remain. OpenRouter and AI are not implemented yet.
 
 ## Root commands
 
@@ -23,6 +23,8 @@ After `npx supabase start`, run the separate local RLS suite with the PowerShell
 The client runs on `http://localhost:5173`; the server defaults to `http://localhost:3000`.
 
 Environment files are workspace-specific: `client/.env` for Vite's public `VITE_` variables, `server/.env` for Express, and the root `.env` for the private PostgreSQL tooling URL only. All three are ignored by Git; use the matching `.env.example` files as templates. See `docs/migrations.md` for the direct-connection limitations and password handling.
+
+Explore needs a public browser Mapbox token in `client/.env` as `VITE_MAPBOX_ACCESS_TOKEN`; restart Vite after adding it. If URL-restricted, allow `http://localhost:5173`. The server's separate `MAPBOX_ACCESS_TOKEN` supports backend city search and should not be URL-restricted for browser referrers. Until the browser token is configured, Explore clearly shows a setup state and does not make search calls.
 
 The ten UI mockups show desktop layouts. Every implemented page must also be usable on mobile and tablet; see `docs/ui-design.md` for responsive behavior and checks.
 
