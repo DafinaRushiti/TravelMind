@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { Link } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { TripDestinationPreview, type VerifiedTripPreview } from '../components/TripDestinationPreview'
 import { tripRequest, type Trip, type TripStatus } from '../services/trips'
 
 interface TripFields {
@@ -18,9 +19,11 @@ export function TripsPage({ session }: { session: Session }) {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Trip | null>(null)
   const [fields, setFields] = useState<TripFields>(emptyFields)
+  const [verified, setVerified] = useState<{ searchName: string; start: string; end: string; preview: VerifiedTripPreview } | null>(null)
   const [formError, setFormError] = useState('')
   const [actionError, setActionError] = useState('')
   const [filter, setFilter] = useState<'all' | TripStatus>('all')
+  const verifiedCurrent = verified && verified.searchName === fields.destination_name && verified.start === fields.start_date && verified.end === fields.end_date ? verified : null
   const list = useQuery({
     queryKey: ['trips', session.user.id, page],
     queryFn: () => tripRequest<{ trips: Trip[]; page: number; hasMore: boolean }>(session, `/api/trips?page=${page}`),
@@ -35,9 +38,14 @@ export function TripsPage({ session }: { session: Session }) {
       if (editing) return tripRequest<{ trip: Trip }>(session, `/api/trips/${editing.id}`, {
         method: 'PUT', body: JSON.stringify({ ...body, status: fields.status, expected_revision: editing.revision }),
       })
-      return tripRequest<{ trip: Trip }>(session, '/api/trips', { method: 'POST', body: JSON.stringify(body) })
+      if (!verifiedCurrent) throw new Error('Verify the destination and dates before creating the trip.')
+      return tripRequest<{ trip: Trip }>(session, '/api/trips/verified', { method: 'POST', body: JSON.stringify({
+        title: fields.title.trim(), destination_id: verifiedCurrent.preview.destination.id,
+        destination_name: verifiedCurrent.preview.destination.name, destination_country: verifiedCurrent.preview.destination.country,
+        start_date: fields.start_date, end_date: fields.end_date,
+      }) })
     },
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] }); setFormOpen(false); setEditing(null); setFields(emptyFields); setPage(1) },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] }); setFormOpen(false); setEditing(null); setFields(emptyFields); setVerified(null); setPage(1) },
   })
   const remove = useMutation({
     mutationFn: (trip: Trip) => tripRequest<void>(session, `/api/trips/${trip.id}`, {
@@ -46,16 +54,18 @@ export function TripsPage({ session }: { session: Session }) {
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] }) },
   })
 
-  function beginCreate() { setEditing(null); setFields(emptyFields); setFormError(''); setActionError(''); setFormOpen(true) }
+  function beginCreate() { setEditing(null); setFields(emptyFields); setVerified(null); setFormError(''); setActionError(''); setFormOpen(true) }
   function beginEdit(trip: Trip) {
     setEditing(trip)
     setFields({ title: trip.title, destination_name: trip.destination_name, destination_country: trip.destination_country ?? '', destination_timezone: trip.destination_timezone, start_date: trip.start_date, end_date: trip.end_date, status: trip.status })
+    setVerified(null)
     setFormError(''); setActionError(''); setFormOpen(true)
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
     if (fields.end_date < fields.start_date) { setFormError('End date must be on or after start date.'); return }
+    if (!editing && !verifiedCurrent) { setFormError('Choose and verify a city before creating the trip.'); return }
     try { await save.mutateAsync() } catch (cause) { setFormError(cause instanceof Error ? cause.message : 'Could not save trip.') }
   }
   async function removeTrip(trip: Trip) {
@@ -75,15 +85,14 @@ export function TripsPage({ session }: { session: Session }) {
       <div className="mb-5 flex items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-900">{editing ? 'Edit trip' : 'Create a trip'}</h2><Button variant="ghost" type="button" onClick={() => setFormOpen(false)}>Cancel</Button></div>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-semibold text-slate-700">Trip title<Input className="mt-2 h-11" value={fields.title} onChange={event => setFields({ ...fields, title: event.target.value })} maxLength={160} required /></label>
-        <label className="text-sm font-semibold text-slate-700">Destination city<Input className="mt-2 h-11" value={fields.destination_name} onChange={event => setFields({ ...fields, destination_name: event.target.value })} maxLength={160} required /></label>
-        <label className="text-sm font-semibold text-slate-700">Country (optional)<Input className="mt-2 h-11" value={fields.destination_country} onChange={event => setFields({ ...fields, destination_country: event.target.value })} maxLength={120} /></label>
-        <label className="text-sm font-semibold text-slate-700">Destination timezone<Input className="mt-2 h-11" list="trip-timezones" placeholder="e.g. Europe/Madrid" value={fields.destination_timezone} onChange={event => setFields({ ...fields, destination_timezone: event.target.value })} maxLength={80} required /><span className="mt-1 block text-xs font-normal text-slate-500">Use the destination’s IANA timezone, not your current timezone.</span></label>
-        <datalist id="trip-timezones"><option value="Europe/Madrid" /><option value="Europe/Rome" /><option value="Europe/Paris" /><option value="Europe/London" /><option value="America/New_York" /><option value="Asia/Tokyo" /></datalist>
-        <label className="text-sm font-semibold text-slate-700">Start date<Input className="mt-2 h-11" type="date" value={fields.start_date} onChange={event => setFields({ ...fields, start_date: event.target.value })} required /></label>
-        <label className="text-sm font-semibold text-slate-700">End date<Input className="mt-2 h-11" type="date" min={fields.start_date} value={fields.end_date} onChange={event => setFields({ ...fields, end_date: event.target.value })} required /></label>
+        <label className="text-sm font-semibold text-slate-700">Destination city<Input className="mt-2 h-11" value={fields.destination_name} onChange={event => { setFields({ ...fields, destination_name: event.target.value }); setVerified(null) }} maxLength={160} required /></label>
+        {editing && <><label className="text-sm font-semibold text-slate-700">Country (optional)<Input className="mt-2 h-11" value={fields.destination_country} onChange={event => setFields({ ...fields, destination_country: event.target.value })} maxLength={120} /></label><label className="text-sm font-semibold text-slate-700">Destination timezone<Input className="mt-2 h-11" list="trip-timezones" placeholder="e.g. Europe/Madrid" value={fields.destination_timezone} onChange={event => setFields({ ...fields, destination_timezone: event.target.value })} maxLength={80} required /><span className="mt-1 block text-xs font-normal text-slate-500">Use the destination’s IANA timezone, not your current timezone.</span></label><datalist id="trip-timezones"><option value="Europe/Madrid" /><option value="Europe/Rome" /><option value="Europe/Paris" /><option value="Europe/London" /><option value="America/New_York" /><option value="Asia/Tokyo" /></datalist></>}
+        <label className="text-sm font-semibold text-slate-700">Start date<Input className="mt-2 h-11" type="date" value={fields.start_date} onChange={event => { setFields({ ...fields, start_date: event.target.value }); setVerified(null) }} required /></label>
+        <label className="text-sm font-semibold text-slate-700">End date<Input className="mt-2 h-11" type="date" min={fields.start_date} value={fields.end_date} onChange={event => { setFields({ ...fields, end_date: event.target.value }); setVerified(null) }} required /></label>
+        {!editing && <div className="sm:col-span-2"><TripDestinationPreview key={`${fields.destination_name}|${fields.start_date}|${fields.end_date}`} session={session} name={fields.destination_name} start={fields.start_date} end={fields.end_date} onVerified={preview => setVerified(preview ? { searchName: fields.destination_name, start: fields.start_date, end: fields.end_date, preview } : null)} /></div>}
         {editing && <label className="text-sm font-semibold text-slate-700">Status<select className="mt-2 h-11 w-full rounded-md border border-slate-200 bg-white px-3" value={fields.status} onChange={event => setFields({ ...fields, status: event.target.value as TripStatus })}><option value="draft">Draft</option><option value="upcoming">Upcoming</option><option value="active">Active</option><option value="completed">Completed</option></select></label>}
         {formError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{formError}</p>}
-        <div className="sm:col-span-2"><Button disabled={save.isPending} className="h-11 rounded-xl bg-[#075b60] px-6 text-white hover:bg-[#074a4f]">{save.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create trip'}</Button></div>
+        <div className="sm:col-span-2"><Button disabled={save.isPending || (!editing && !verifiedCurrent)} className="h-11 rounded-xl bg-[#075b60] px-6 text-white hover:bg-[#074a4f]">{save.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create trip with days'}</Button></div>
       </form>
     </section>}
 

@@ -65,6 +65,29 @@ it('previews and corrects an unsaved new-trip brief', async () => {
   expect(screen.queryByLabelText('Editable trip brief')).not.toBeInTheDocument()
 })
 
+it('requires city choice and shows verified unsaved days in the Plan view', async () => {
+  const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [] }) }
+    if (url.endsWith('/api/ai/planning-context')) return { ok: true, json: async () => ({ context: { destination: 'Barcelona', start_date: '2028-02-28', end_date: '2028-03-01', interests: [], pace: null, commitments: [] }, questions: [] }) }
+    if (url.includes('/api/destinations/search')) return { ok: true, json: async () => ({ destinations: [{ id: 'city-1', name: 'Barcelona', country: 'Spain', latitude: 41.39, longitude: 2.17, provider: 'Mapbox' }] }) }
+    if (url.endsWith('/api/destinations/trip-preview')) return { ok: true, json: async () => ({ destination: { id: 'city-1', name: 'Barcelona', country: 'Spain', latitude: 41.39, longitude: 2.17, provider: 'Mapbox', timezone: 'Europe/Madrid' }, days: [{ day_number: 1, date: '2028-02-28' }, { day_number: 2, date: '2028-02-29' }, { day_number: 3, date: '2028-03-01' }], saved: false }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  global.fetch = fetchMock
+  renderPage()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Barcelona in February 2028' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview trip brief' }))
+  await screen.findByLabelText('Editable trip brief')
+  fireEvent.click(screen.getByRole('button', { name: 'Find my destination' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Barcelona, Spain' }))
+  expect(await screen.findByText('Local timezone: Europe/Madrid')).toBeInTheDocument()
+  expect(screen.getByText('3 days ready to plan')).toBeInTheDocument()
+  expect(screen.getByText('Day 2 · 2028-02-29')).toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalledWith('http://localhost:3000/api/trips', expect.anything())
+  fireEvent.change(screen.getByRole('textbox', { name: 'Brief destination' }), { target: { value: 'Paris' } })
+  expect(screen.queryByText('Local timezone: Europe/Madrid')).not.toBeInTheDocument()
+})
+
 it('shows an unsaved proposal and applies it only after explicit confirmation', async () => {
   const fetchMock = jest.fn().mockImplementation(async (url: string) => {
     if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [{ id: 'trip-a', title: 'Barcelona break', destination_name: 'Barcelona', destination_country: null, start_date: '2026-10-01', end_date: '2026-10-04' }] }) }

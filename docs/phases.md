@@ -116,7 +116,7 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [x] **P8-T1** Define Zod schemas for AI itinerary output.
 - [x] **P8-T2** Validate model output and business constraints.
 - [ ] **P8-T3** Generate editable itineraries from real place data.
-  - Progress: the interim saved-place proposal generator now limits candidates to the owned trip's verified destination area; direct Geoapify discovery without saved favorites is still pending.
+  - Progress: the interim saved-place proposal generator limits candidates to the owned trip's verified destination area. New-trip AI Guide can suggest an unsaved, one-day schedule from up to four re-verified Geoapify choices without favorites; multi-day editing and confirmation remain open.
 - [x] **P8-T4** Require appropriate confirmation before persistence.
 - [x] **P8-T5** Add valid, invalid, and adversarial-output tests.
 - [x] **P8-T6** Document the implemented structured-output contract.
@@ -124,7 +124,8 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [ ] **P8-T8** Define and validate structured planning context for destination, dates, selected day, preferences, and user-reported fixed commitments; extract it from conversation, ask focused clarifications, and support visible correction.
   - Progress: the new-trip description now yields a validated, editable, unsaved brief for destination, date range, interests, pace, and fixed plans. Selected-day context, multi-turn clarification, and verified destination integration are still pending; do not mark this task complete yet.
 - [ ] **P8-T9** Build the coordinated AI Guide, itinerary preview, and map workspace using mockups 07/09 and the approved workflow; preserve trip/day selection across mobile Guide / Plan / Map tabs and render assistant formatting safely.
-- [ ] **P8-T10** Resolve destination/country/timezone from verified geographic data and preview all days in the inclusive date range; reuse this setup in the manual fallback without requiring typed IANA zones or individual day creation.
+- [x] **P8-T10** Resolve destination/country/timezone from verified geographic data and preview all days in the inclusive date range; reuse this setup in the manual fallback without requiring typed IANA zones or individual day creation.
+  - Verified: AI Guide and manual My Trips creation share a city/timezone and inclusive-day preview; manual submission re-verifies the city and atomically creates all days. Local database tests, Jest, builds, and the linked migration rollout passed. Existing-trip editing still exposes the stored timezone; AI-guided trip confirmation remains P9-T9.
 - [x] **P8-T11** Verify proposal database ownership, rollback, expiry, stale edits, and duplicate confirmation; test the UI confirmation flow, verify migrations locally, and roll out verified migrations to the linked environment with documented status.
 - [ ] **P8-T12** Define and implement preview lifecycle: unsaved/saving/saved/error states, discard handling, recovery/expiry, and exact confirmation targets for both new trips and existing-trip changes; document what survives refresh.
 
@@ -138,7 +139,9 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [ ] **P9-T6** Document the implemented AI tools and their authorization rules.
 - [ ] **P9-T7** Route persisted AI changes through proposal confirmation; test unauthorized, stale, repeated, and adversarial tool requests.
 - [ ] **P9-T8** Discover verified destination POIs through backend tools and present a bounded set of cards with Include, Show another, and View on map; support users with no saved favorites and retain candidate provenance.
+  - Progress: AI Guide fetches bounded Geoapify places around a re-verified Mapbox city, browses attributed cards, includes/removes choices in a tab-only preview, and views candidates on the map without saved favorites. Selected places can now feed a re-verified one-day AI schedule and Mapbox route. The discovery call is not yet an AI-invoked tool, and selected places are not persisted; keep this task open.
 - [ ] **P9-T9** Extend confirmed proposals to create a trip, its days, and accepted stops atomically through shared services; record the created trip ID for repeat-safe confirmation and test ownership, validation, rollback, and retries.
+  - Progress: a new owner-scoped, expiring proposal records the exact server-verified one-day plan. Explicit confirmation atomically creates the trip, all dates, and accepted stops; the created trip ID is recorded for repeat-safe retries. Local real-token tests cover ownership, validation rejection, and idempotence, and the migrations are deployed to hosted TravelMind. Keep this task open pending expiry/rollback edge-case coverage and a signed-in live confirmation smoke check.
 - [ ] **P9-T10** Support direct Add to trip/day from Explore, Saved Places, and the trip workspace using shared place services; keep Save for later separate and preserve manual planning when AI is unavailable.
 
 ## Phase 10 - Intelligent itinerary planning

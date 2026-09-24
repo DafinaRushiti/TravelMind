@@ -1,6 +1,6 @@
 # Implemented database schema
 
-Status: all migrations through `20260924130000_ai_itinerary_proposals.sql` are applied to linked hosted TravelMind. The proposal migration was verified against local Supabase, linted, applied on 2026-09-24, and followed by a hosted dry run with no pending migrations. A real-account hosted AI proposal UI smoke test remains outstanding.
+Status: migrations through `20260924170100_ai_new_trip_proposal_trip_delete.sql` are applied to linked hosted TravelMind. New-trip proposal creation/application passed local real-token tests and a follow-up hosted dry run showed no pending migrations. A real-account hosted AI proposal UI smoke test remains outstanding.
 
 ## Profiles
 
@@ -58,6 +58,8 @@ Migration: `supabase/migrations/20260923170000_trip_crud.sql` (local verificatio
 
 Local integration tests use real Supabase Auth tokens through Express to verify CRUD, cross-user isolation, direct Data API write rejection, and stale-revision conflicts.
 
+Migration `supabase/migrations/20260924150000_create_trip_with_days.sql` adds an owner-scoped `create_trip_with_days` RPC for the verified manual creation path. It calls the existing private trip creator and inserts each inclusive date as a day in one transaction; an invalid timezone, range, or insert rolls back the whole call. The function accepts at most 366 days and returns the new draft trip at revision zero. Its public wrapper is executable by authenticated callers, but only Express re-verifies Mapbox destination and Geoapify timezone data; a direct RPC call still cannot assign another owner. Local real-token tests cover leap-day generation, failed-create rollback, and cross-user read denial. The older `create_trip` RPC remains for compatibility and does not auto-create days.
+
 ## Itinerary CRUD functions
 
 Migration: `supabase/migrations/20260923170001_itinerary_crud.sql` (applied to hosted TravelMind).
@@ -75,3 +77,6 @@ Migration `supabase/migrations/20260923170003_recompute_day_numbers.sql` updates
 ## Provider-backed itinerary stops
 
 Migration `supabase/migrations/20260923170005_itinerary_places.sql` adds nullable, narrow Geoapify place snapshot fields to `trip_items`: provider/source, place ID, coordinates, category, address, and retrieval timestamp. A completeness check requires these fields to be consistently absent for manual items or present for Geoapify-backed items. The snapshot remains after a favorite is removed; favorites and trip stops have independent lifecycles. The authenticated `add_place_trip_item` RPC locks the owned trip, checks its expected revision, appends one item, and stores the snapshot in one transaction. Express first verifies Geoapify details; a directly called RPC still enforces ownership but cannot independently prove provider authenticity. Local real-token tests cover place insertion, stale/cross-user denial, and preservation after unsaving.
+## New-trip AI proposals
+
+`public.ai_new_trip_proposals` stores an owner-scoped, ten-minute snapshot for confirming a new AI-guided trip. It records verified destination fields, the inclusive date range, one planned day, one to four accepted Geoapify place snapshots with suggested times, and pending/applied state. Authenticated users have SELECT under owner RLS, but no direct table write grants. The public invoker RPCs `create_ai_new_trip_proposal` and `apply_ai_new_trip_proposal` call private owner-checked functions. Applying a pending proposal creates the trip, every date as a day, and its accepted stops in one transaction; an applied proposal records the resulting trip ID and returns it on repeated confirmation. Deleting the trip cascades to its proposal. Provider verification happens in Express before proposal creation; the database validates shape, bounds, ordering, ownership, expiry, and atomic application but cannot independently contact Geoapify.

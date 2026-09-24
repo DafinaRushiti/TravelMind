@@ -2,7 +2,9 @@ import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
-import { createTrip, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
+import { createTrip, createTripWithDays, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
+import { DestinationProviderError } from '../services/destination-service'
+import { previewDates, previewTrip } from '../services/trip-preview-service'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T00:00:00Z`)
@@ -16,6 +18,13 @@ const fieldsObject = z.object({
   start_date: date, end_date: date,
 }).strict()
 const fields = fieldsObject.refine(value => value.end_date >= value.start_date)
+const verifiedCreateBody = z.object({
+  title: z.string().trim().min(1).max(160),
+  destination_id: z.string().trim().min(1).max(512),
+  destination_name: z.string().trim().min(1).max(200),
+  destination_country: z.string().trim().min(1).max(120).nullable(),
+  start_date: date, end_date: date,
+}).strict()
 const updateBody = fieldsObject.extend({
   expected_revision: z.number().int().nonnegative(),
   status: z.enum(['draft', 'upcoming', 'active', 'completed']),
@@ -55,6 +64,28 @@ tripsRouter.post('/', async (request, response) => {
   if (!parsed.success) return sendError(response, 400, 'INVALID_TRIP', 'Trip details are invalid.')
   const { db } = response.locals.auth as AuthContext
   try { response.status(201).json({ trip: await createTrip(db, parsed.data) }) } catch (cause) { tripError(response, cause) }
+})
+
+tripsRouter.post('/verified', async (request, response) => {
+  const parsed = verifiedCreateBody.safeParse(request.body)
+  if (!parsed.success || !previewDates(parsed.data.start_date, parsed.data.end_date)) return sendError(response, 400, 'INVALID_TRIP', 'Choose a verified city and valid dates for a trip of at most 366 days.')
+  const { db } = response.locals.auth as AuthContext
+  try {
+    const preview = await previewTrip(parsed.data)
+    const trip = await createTripWithDays(db, {
+      title: parsed.data.title,
+      destination_name: preview.destination.name,
+      destination_country: preview.destination.country,
+      destination_timezone: preview.destination.timezone,
+      start_date: parsed.data.start_date, end_date: parsed.data.end_date,
+    })
+    response.status(201).json({ trip })
+  } catch (cause) {
+    if (cause instanceof DestinationProviderError && cause.code === 'NOT_FOUND') return sendError(response, 400, 'DESTINATION_NOT_VERIFIED', 'Choose a city from the destination results and try again.')
+    if (cause instanceof DestinationProviderError && cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'DESTINATIONS_NOT_CONFIGURED', 'Destination verification is not configured.')
+    if (cause instanceof DestinationProviderError) return sendError(response, 502, 'DESTINATIONS_UNAVAILABLE', 'Destination verification is temporarily unavailable.')
+    tripError(response, cause)
+  }
 })
 
 tripsRouter.put('/:id', async (request, response) => {

@@ -59,6 +59,16 @@ export async function createTrip(db: SupabaseClient, fields: TripFields) {
   return parseTrip(data)
 }
 
+export async function createTripWithDays(db: SupabaseClient, fields: TripFields) {
+  const { data, error } = await db.rpc('create_trip_with_days', {
+    p_title: fields.title, p_destination_name: fields.destination_name,
+    p_destination_country: fields.destination_country, p_destination_timezone: fields.destination_timezone,
+    p_start_date: fields.start_date, p_end_date: fields.end_date,
+  })
+  checkError(error)
+  return parseTrip(data)
+}
+
 export async function updateTrip(db: SupabaseClient, id: string, expectedRevision: number, fields: TripFields, status: Trip['status']) {
   const { data, error } = await db.rpc('update_trip', {
     p_trip_id: id, p_expected_revision: expectedRevision,

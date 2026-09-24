@@ -26,6 +26,32 @@ const fields = {
 }
 
 describe('authenticated trip CRUD (local Supabase)', () => {
+  it('creates a trip and every inclusive day atomically through the owner-scoped RPC', async () => {
+    process.env.SUPABASE_URL = localUrl
+    process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+    const [alice, bob] = await Promise.all([signup(), signup()])
+    const rpc = async (token: string, payload: Record<string, unknown>) => fetch(`${localUrl}/rest/v1/rpc/create_trip_with_days`, {
+      method: 'POST', headers: { apikey: publicKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    })
+    const payload = {
+      p_title: 'Leap-day break', p_destination_name: 'Barcelona', p_destination_country: 'Spain',
+      p_destination_timezone: 'Europe/Madrid', p_start_date: '2028-02-28', p_end_date: '2028-03-01',
+    }
+    const failed = await rpc(alice.token, { ...payload, p_destination_timezone: 'Invalid/Timezone' })
+    expect(failed.ok).toBe(false)
+    expect((await request(app).get('/api/trips').set('Authorization', `Bearer ${alice.token}`)).body.trips).toEqual([])
+
+    const created = await rpc(alice.token, payload)
+    expect(created.status).toBe(200)
+    const trip = await created.json() as { id: string; user_id: string; revision: number }
+    expect(trip).toMatchObject({ user_id: alice.id, revision: 0 })
+    const ownerItinerary = await request(app).get(`/api/trips/${trip.id}/itinerary`).set('Authorization', `Bearer ${alice.token}`)
+    expect(ownerItinerary.body.days.map((day: { date: string; day_number: number }) => ({ date: day.date, day_number: day.day_number }))).toEqual([
+      { date: '2028-02-28', day_number: 1 }, { date: '2028-02-29', day_number: 2 }, { date: '2028-03-01', day_number: 3 },
+    ])
+    expect((await request(app).get(`/api/trips/${trip.id}/itinerary`).set('Authorization', `Bearer ${bob.token}`)).status).toBe(404)
+  })
+
   it('creates, lists, edits, and deletes only the caller’s trip with revision protection', async () => {
     process.env.SUPABASE_URL = localUrl
     process.env.SUPABASE_PUBLISHABLE_KEY = publicKey

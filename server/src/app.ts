@@ -10,6 +10,7 @@ import { favoritesRouter } from './routes/favorites'
 import { routingRouter } from './routes/routing'
 import { aiRouter } from './routes/ai'
 import { aiItineraryRouter } from './routes/ai-itinerary'
+import { aiNewTripRouter } from './routes/ai-new-trip'
 
 export const app = express()
 
@@ -30,5 +31,6 @@ app.use('/api/destinations', destinationsRouter)
 app.use('/api/favorites', favoritesRouter)
 app.use('/api/ai', aiRouter)
 app.use('/api/ai/itinerary', aiItineraryRouter)
+app.use('/api/ai/new-trip', aiNewTripRouter)
 app.use('/api', notFound)
 app.use(handleError)

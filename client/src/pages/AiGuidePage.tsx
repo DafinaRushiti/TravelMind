@@ -4,6 +4,10 @@ import type { Session } from '@supabase/supabase-js'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { TripBrief, type TripBriefValue } from '../components/TripBrief'
+import { TripDestinationPreview, type VerifiedTripPreview } from '../components/TripDestinationPreview'
+import { TripPlaceDiscovery, type DiscoveryPlace } from '../components/TripPlaceDiscovery'
+import { NewTripDayPreview, type DayPlanPreview } from '../components/NewTripDayPreview'
+import { NewTripConfirmation } from '../components/NewTripConfirmation'
 import { authenticatedRequest } from '../services/authenticated-api'
 import { tripRequest, type Trip } from '../services/trips'
 import type { MapPlace, MapRoute } from '../components/MapboxMap'
@@ -34,6 +38,11 @@ export function AiGuidePage({ session }: { session: Session }) {
   const [selectedMapId, setSelectedMapId] = useState<string | null>(null)
   const [savedNotice, setSavedNotice] = useState('')
   const [tripBrief, setTripBrief] = useState<TripBriefValue | null>(null)
+  const [verifiedPreview, setVerifiedPreview] = useState<VerifiedTripPreview | null>(null)
+  const [discoveryOptions, setDiscoveryOptions] = useState<DiscoveryPlace[]>([])
+  const [includedPlaces, setIncludedPlaces] = useState<DiscoveryPlace[]>([])
+  const [newDayPreview, setNewDayPreview] = useState<DayPlanPreview | null>(null)
+  function clearDiscovery() { setVerifiedPreview(null); setDiscoveryOptions([]); setIncludedPlaces([]); setNewDayPreview(null); setSelectedMapId(null) }
   const trips = useQuery({
     queryKey: ['trips', session.user.id, 1],
     queryFn: () => tripRequest<{ trips: Trip[] }>(session, '/api/trips?page=1'),
@@ -49,6 +58,7 @@ export function AiGuidePage({ session }: { session: Session }) {
   const mapPlaces: MapPlace[] = [
     ...mappedStops.map(stop => ({ id: stop.id, name: stop.title, latitude: stop.place_latitude!, longitude: stop.place_longitude! })),
     ...(proposal?.items ?? []).filter(stop => stop.latitude !== null && stop.longitude !== null).map(stop => ({ id: stop.favorite_id, name: stop.name, latitude: stop.latitude!, longitude: stop.longitude! })),
+    ...(!tripId ? [...includedPlaces, ...discoveryOptions.filter(place => !includedPlaces.some(item => item.id === place.id))].map(place => ({ id: place.id, name: place.name, latitude: place.latitude, longitude: place.longitude })) : []),
   ]
   const walking = useQuery({
     queryKey: ['walking-route', session.user.id, tripId, dayId, itinerary.data?.trip?.revision],
@@ -88,7 +98,7 @@ export function AiGuidePage({ session }: { session: Session }) {
     mutationFn: (message: string) => authenticatedRequest<{ context: TripBriefValue; questions: string[] }>(session, '/api/ai/planning-context', {
       method: 'POST', body: JSON.stringify({ message }),
     }),
-    onSuccess: result => { setTripBrief(result.context); setView('plan') },
+    onSuccess: result => { clearDiscovery(); setTripBrief(result.context); setView('plan') },
   })
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -103,7 +113,7 @@ export function AiGuidePage({ session }: { session: Session }) {
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(19rem,0.85fr)]">
       <section className={`${view === 'guide' ? 'block' : 'hidden lg:block'} min-w-0 space-y-4`} aria-label="AI Guide conversation">
         <label className="block rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-800">Trip context
-          <select aria-label="Trip context" className="mt-2 min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 font-normal" value={tripId} disabled={chat.isPending || generate.isPending || apply.isPending || extractBrief.isPending} onChange={event => { setTripId(event.target.value); setDayId(''); setProposal(null); setTripBrief(null); setSavedNotice(''); setMessages([]); chat.reset(); generate.reset(); apply.reset(); extractBrief.reset() }}>
+          <select aria-label="Trip context" className="mt-2 min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 font-normal" value={tripId} disabled={chat.isPending || generate.isPending || apply.isPending || extractBrief.isPending} onChange={event => { setTripId(event.target.value); setDayId(''); setProposal(null); setTripBrief(null); clearDiscovery(); setSavedNotice(''); setMessages([]); chat.reset(); generate.reset(); apply.reset(); extractBrief.reset() }}>
             <option value="">General travel questions</option>
             {trips.data?.trips.map(trip => <option key={trip.id} value={trip.id}>{trip.title} · {trip.destination_name}</option>)}
           </select>
@@ -124,7 +134,14 @@ export function AiGuidePage({ session }: { session: Session }) {
         <section className={`${view === 'plan' ? 'block' : 'hidden lg:block'} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`} aria-label="Current day and proposed plan">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-slate-950">{currentDay ? `Day ${currentDay.day_number} · ${currentDay.date}` : 'Your trip plan'}</h2>{selectedTrip && <Link to={`/trips/${selectedTrip.id}`} className="text-sm font-semibold text-teal-800 underline">Open trip</Link>}</div>
           {selectedTrip ? <p className="mt-1 text-sm text-slate-600">{selectedTrip.destination_name} · {selectedTrip.start_date}–{selectedTrip.end_date}</p> : <p className="mt-2 text-sm text-slate-600">Select a trip in Guide to plan a day. General questions still work.</p>}
-          {!tripId && tripBrief && <TripBrief value={tripBrief} onChange={setTripBrief} onDiscard={() => setTripBrief(null)} />}
+          {!tripId && tripBrief && <>
+            <TripBrief value={tripBrief} onChange={value => { clearDiscovery(); setTripBrief(value) }} onDiscard={() => { clearDiscovery(); setTripBrief(null) }} />
+            <TripDestinationPreview key={`${tripBrief.destination}|${tripBrief.start_date}|${tripBrief.end_date}`} session={session} name={tripBrief.destination} start={tripBrief.start_date} end={tripBrief.end_date} onVerified={value => { clearDiscovery(); setVerifiedPreview(value) }} />
+            {verifiedPreview && <TripPlaceDiscovery key={verifiedPreview.destination.id} session={session} preview={verifiedPreview} included={includedPlaces} onInclude={place => { setNewDayPreview(null); setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place]) }} onView={place => { setSelectedMapId(place.id); setView('map') }} onOptions={setDiscoveryOptions} />}
+            {includedPlaces.length > 0 && <div className="mt-4 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Places in your preview</h3><ul className="mt-2 space-y-2">{includedPlaces.map(place => <li key={place.id} className="flex items-center justify-between gap-2 text-sm"><span>{place.name}</span><Button type="button" size="sm" variant="ghost" onClick={() => { setNewDayPreview(null); setIncludedPlaces(previous => previous.filter(item => item.id !== place.id)) }}>Remove</Button></li>)}</ul><p className="mt-3 text-xs text-slate-600">These choices are only in this tab. Nothing is saved until the full plan and confirmation flow is ready.</p></div>}
+            {verifiedPreview && includedPlaces.length > 0 && <NewTripDayPreview session={session} trip={verifiedPreview} places={includedPlaces} value={newDayPreview} onChange={setNewDayPreview} />}
+            {verifiedPreview && newDayPreview && <NewTripConfirmation key={`${verifiedPreview.destination.id}:${newDayPreview.day_date}:${newDayPreview.items.map(item => `${item.place_id}-${item.start_time}-${item.duration_minutes}`).join(':')}`} session={session} trip={verifiedPreview} dayPlan={newDayPreview} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })} />}
+          </>}
           {tripId && <>
             <label className="mt-4 block text-sm font-medium text-slate-800">Trip day<select aria-label="Trip day" className="mt-1 min-h-11 w-full rounded-md border border-slate-200 bg-white px-3" value={dayId} onChange={event => { setDayId(event.target.value); setProposal(null); setSavedNotice(''); generate.reset(); apply.reset() }} disabled={generate.isPending || apply.isPending}><option value="">Choose a day</option>{itinerary.data?.days.map(day => <option key={day.id} value={day.id}>Day {day.day_number} · {day.date}</option>)}</select></label>
             {itinerary.isPending && <p role="status" className="mt-2 text-sm text-slate-600">Loading trip days…</p>}{itinerary.isError && <p role="alert" className="mt-2 text-sm text-red-700">Trip days could not load. <Button variant="outline" size="sm" onClick={() => void itinerary.refetch()}>Try again</Button></p>}
@@ -134,7 +151,7 @@ export function AiGuidePage({ session }: { session: Session }) {
           {savedNotice && <p role="status" className="mt-4 rounded-lg bg-teal-50 p-3 text-sm text-teal-900">{savedNotice}</p>}
           {proposal && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-950">Proposed change</h3><span className="rounded-full bg-white px-2 py-1 text-xs font-medium text-amber-900">Preview · not applied</span></div><p className="mt-1 text-xs text-slate-600">Available until {new Date(proposal.expires_at).toLocaleTimeString()}. Check opening hours before visiting.</p><ol className="mt-3 space-y-2">{proposal.items.map(stop => <li key={stop.favorite_id} className="rounded-lg bg-white p-3 text-sm"><p className="font-semibold text-slate-900">{stop.start_time} · {stop.name}</p><p className="text-slate-600">{stop.duration_minutes} min{stop.address ? ` · ${stop.address}` : ''}</p></li>)}</ol><div className="mt-4 grid gap-2"><Button type="button" disabled={apply.isPending} onClick={() => apply.mutate(proposal.id)} className="bg-[#075b60] text-white hover:bg-[#074a4f]">{apply.isPending ? 'Adding to trip…' : 'Confirm and add to trip'}</Button><Button type="button" variant="outline" disabled={apply.isPending} onClick={() => { setProposal(null); apply.reset() }}>Cancel preview</Button></div>{apply.isError && <p role="alert" className="mt-2 text-sm text-red-700">{apply.error.message} Review your trip and generate a new plan if needed.</p>}</div>}
         </section>
-        <section className={`${view === 'map' ? 'block' : 'hidden lg:block'} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm`} aria-label="Day map"><div className="p-4"><h2 className="font-bold text-slate-950">Day map</h2><p className="text-sm text-slate-600">{walking.data?.route ? `${(walking.data.route.distanceMeters / 1000).toFixed(1)} km · ${Math.round(walking.data.route.durationSeconds / 60)} min walking via Mapbox for saved stops` : 'A walking route appears when the day has two mapped stops.'}</p>{proposal && <p className="mt-1 text-xs text-amber-800">Proposed markers are shown for review. The route will be recalculated after confirmation.</p>}</div>{mapPlaces.length ? <div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapPlaces[0].longitude, mapPlaces[0].latitude]} places={mapPlaces} selectedId={selectedMapId} onSelect={setSelectedMapId} onCenterChange={() => undefined} route={walking.data?.route?.geometry} visible={view === 'map'} /></Suspense></div> : <div className="grid h-48 place-items-center bg-sky-50 p-5 text-center text-sm text-slate-600">Choose a trip day with real places to see them on the map.</div>}{walking.isError && <p role="alert" className="p-3 text-sm text-red-700">Walking route unavailable. <Button variant="outline" size="sm" onClick={() => void walking.refetch()}>Try again</Button></p>}<p className="p-3 text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map: © Mapbox.</p></section>
+        <section className={`${view === 'map' ? 'block' : 'hidden lg:block'} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm`} aria-label="Day map"><div className="p-4"><h2 className="font-bold text-slate-950">{verifiedPreview && !tripId ? 'Destination map' : 'Day map'}</h2><p className="text-sm text-slate-600">{verifiedPreview && !tripId ? newDayPreview?.route ? `${(newDayPreview.route.distanceMeters / 1000).toFixed(1)} km · ${Math.round(newDayPreview.route.durationSeconds / 60)} min walking via Mapbox · unsaved preview` : `Browse real places near ${verifiedPreview.destination.name}.` : walking.data?.route ? `${(walking.data.route.distanceMeters / 1000).toFixed(1)} km · ${Math.round(walking.data.route.durationSeconds / 60)} min walking via Mapbox for saved stops` : 'A walking route appears when the day has two mapped stops.'}</p>{proposal && <p className="mt-1 text-xs text-amber-800">Proposed markers are shown for review. The route will be recalculated after confirmation.</p>}</div>{mapPlaces.length ? <div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={verifiedPreview && !tripId ? [verifiedPreview.destination.longitude, verifiedPreview.destination.latitude] : [mapPlaces[0].longitude, mapPlaces[0].latitude]} places={mapPlaces} selectedId={selectedMapId} onSelect={setSelectedMapId} onCenterChange={() => undefined} route={verifiedPreview && !tripId ? newDayPreview?.route?.geometry : walking.data?.route?.geometry} visible={view === 'map'} /></Suspense></div> : <div className="grid h-48 place-items-center bg-sky-50 p-5 text-center text-sm text-slate-600">{verifiedPreview && !tripId ? 'Find places in Plan to see them on the map.' : 'Choose a trip day with real places to see them on the map.'}</div>}{walking.isError && <p role="alert" className="p-3 text-sm text-red-700">Walking route unavailable. <Button variant="outline" size="sm" onClick={() => void walking.refetch()}>Try again</Button></p>}<p className="p-3 text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map: © Mapbox.</p></section>
       </div>
     </div>
   </div>
