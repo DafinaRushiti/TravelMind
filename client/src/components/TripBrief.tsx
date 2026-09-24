@@ -23,7 +23,7 @@ export function TripBrief({ value, onChange, onDiscard }: { value: TripBriefValu
     <Button type="button" size="sm" variant="outline" onClick={() => onChange({ ...value, commitments: [...value.commitments, { date: null, time: null, place_name: '' }] })}>Add fixed plan</Button>
     {(!value.destination || !value.start_date || !value.end_date) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Which destination and exact dates, including the year?</p>}
     {value.start_date && value.end_date && value.end_date < value.start_date && <p role="alert" className="text-sm text-red-700">Departure must be on or after arrival.</p>}
-    <p className="text-xs text-slate-600">Fixed plans are your reports, not verified bookings. This brief stays in this tab only and is not added to the saved itinerary. Place options and final confirmation come after the destination preview.</p>
+    <p className="text-xs text-slate-600">Fixed plans are your reports, not verified bookings. Resolve each plan to a verified place and duration below; it is saved as a fixed stop only after final confirmation.</p>
     <Button type="button" variant="outline" onClick={onDiscard}>Discard brief</Button>
   </div>
 }

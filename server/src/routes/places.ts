@@ -4,16 +4,36 @@ import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
 import { PlaceProviderError, searchPlaces } from '../services/place-service'
 import { getPlaceImage } from '../services/place-image-service'
-import { DestinationProviderError } from '../services/destination-service'
+import { DestinationProviderError, resolveDestinationCenter } from '../services/destination-service'
 import { AiToolError, executeAiTool } from '../services/ai-tool-service'
+import { getTrip, TripServiceError } from '../services/trip-service'
+import { nearDestination } from '../services/new-trip-day-service'
 
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),
   lat: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-90).max(90)),
   category: z.enum(['sights', 'restaurants', 'cafes', 'parks']),
 }).strict()
+const tripSearchQuery = z.object({ category: z.enum(['sights', 'restaurants', 'cafes', 'parks']) }).strict()
 
 export const placesRouter = Router()
+placesRouter.get('/trip/:tripId', requireAuth, async (request, response) => {
+  const tripId = z.string().uuid().safeParse(request.params.tripId)
+  const query = tripSearchQuery.safeParse(request.query)
+  if (!tripId.success || !query.success) return sendError(response, 400, 'INVALID_TRIP_PLACE_SEARCH', 'Trip or place category is invalid.')
+  const { db, userId } = response.locals.auth as AuthContext
+  try {
+    const trip = await getTrip(db, userId, tripId.data)
+    const center = await resolveDestinationCenter(trip.destination_name, trip.destination_country)
+    const result = await searchPlaces(center.longitude, center.latitude, query.data.category)
+    response.json({ places: result.places.filter(place => nearDestination(place, center)) })
+  } catch (cause) {
+    if (cause instanceof TripServiceError) return sendError(response, cause.code === 'NOT_FOUND' ? 404 : 502, cause.code === 'NOT_FOUND' ? 'TRIP_NOT_FOUND' : 'TRIP_UNAVAILABLE', 'Trip could not be loaded.')
+    if (cause instanceof DestinationProviderError) return sendError(response, cause.code === 'NOT_FOUND' ? 422 : cause.code === 'NOT_CONFIGURED' ? 503 : 502, 'DESTINATION_UNAVAILABLE', 'Trip destination could not be verified.')
+    if (cause instanceof PlaceProviderError) return sendError(response, cause.code === 'NOT_CONFIGURED' ? 503 : 502, 'PLACES_UNAVAILABLE', 'Places could not be loaded.')
+    return sendError(response, 502, 'PLACES_UNAVAILABLE', 'Places could not be loaded.')
+  }
+})
 const discoverySchema = z.object({
   destination_id: z.string().min(1).max(512),
   destination_name: z.string().min(1).max(200),

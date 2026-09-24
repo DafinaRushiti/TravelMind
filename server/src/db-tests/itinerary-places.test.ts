@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { app } from '../app'
 import { getPlaceDetails } from '../services/place-service'
+import * as destinationService from '../services/destination-service'
 
 jest.mock('../services/place-service', () => {
   const actual = jest.requireActual('../services/place-service') as typeof import('../services/place-service')
@@ -27,6 +28,7 @@ async function signup() {
 
 describe('verified places in itineraries', () => {
   it('adds a provider-backed stop atomically and keeps it after unsaving the favorite', async () => {
+    const destination = jest.spyOn(destinationService, 'resolveDestinationCenter').mockResolvedValue({ latitude: 41.39, longitude: 2.17 })
     process.env.SUPABASE_URL = localUrl
     process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
     jest.mocked(getPlaceDetails).mockResolvedValue({
@@ -47,10 +49,15 @@ describe('verified places in itineraries', () => {
     expect(added.status).toBe(201)
     expect(added.body.item).toMatchObject({ title: 'Sagrada Familia', position: 0, place_provider: 'geoapify', external_place_id: 'poi-1', place_source: 'openstreetmap' })
     expect((await request(app).post(`/api/trip-days/${dayId}/places`).set(auth(alice)).send({ place_id: 'poi-1', expected_revision: 1 })).status).toBe(409)
+    jest.mocked(getPlaceDetails).mockResolvedValueOnce({ external_place_id: 'poi-paris', name: 'Paris museum', latitude: 48.86, longitude: 2.34, category: 'tourism.sights', address: 'Paris' })
+    const outside = await request(app).post(`/api/trip-days/${dayId}/places`).set(auth(alice)).send({ place_id: 'poi-paris', expected_revision: 2 })
+    expect(outside.status).toBe(422)
+    expect(outside.body.error.code).toBe('PLACE_OUTSIDE_DESTINATION')
     const saved = await request(app).post('/api/favorites').set(auth(alice)).send({ place_id: 'poi-1' })
     expect(saved.status).toBe(201)
     expect((await request(app).delete(`/api/favorites/${saved.body.favorite.id}`).set(auth(alice))).status).toBe(204)
     const itinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set(auth(alice))
     expect(itinerary.body).toMatchObject({ trip: { revision: 2 }, days: [{ items: [{ external_place_id: 'poi-1', place_latitude: 41.4036, place_longitude: 2.1744 }] }] })
+    destination.mockRestore()
   })
 })

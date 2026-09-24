@@ -2,9 +2,10 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
-import { addPlaceToDay, createDay, createItem, deleteDay, deleteItem, getItinerary, moveItem, updateDay, updateItem } from '../services/itinerary-service'
+import { addPlaceToDay, createDay, createItem, deleteDay, deleteItem, getItinerary, moveItem, setItemFixed, TripPlaceError, updateDay, updateItem } from '../services/itinerary-service'
 import { tripError } from './trips'
 import { PlaceProviderError } from '../services/place-service'
+import { DestinationProviderError } from '../services/destination-service'
 
 const id = z.string().uuid()
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
@@ -23,6 +24,7 @@ const itemFields = z.object({
 }).strict()
 const moveBody = z.object({ target_day_id: id, target_position: z.number().int().nonnegative(), expected_revision: revision }).strict()
 const placeBody = z.object({ place_id: z.string().min(1).max(512), expected_revision: revision }).strict()
+const fixedBody = z.object({ is_fixed: z.boolean(), expected_revision: revision }).strict()
 
 export const itineraryRouter = Router()
 
@@ -83,13 +85,26 @@ itineraryRouter.post('/trip-items/:itemId/move', requireAuth, async (request, re
   const { db } = response.locals.auth as AuthContext
   try { response.json({ item: await moveItem(db, itemId.data, body.data.target_day_id, body.data.target_position, body.data.expected_revision) }) } catch (cause) { tripError(response, cause) }
 })
+itineraryRouter.put('/trip-items/:itemId/fixed', requireAuth, async (request, response) => {
+  const itemId = id.safeParse(request.params.itemId)
+  const body = fixedBody.safeParse(request.body)
+  if (!itemId.success || !body.success) return sendError(response, 400, 'INVALID_FIXED_STOP', 'Fixed-stop choice and trip revision are required.')
+  const { db } = response.locals.auth as AuthContext
+  try { response.json({ item: await setItemFixed(db, itemId.data, body.data.expected_revision, body.data.is_fixed) }) }
+  catch (cause) { tripError(response, cause) }
+})
 itineraryRouter.post('/trip-days/:dayId/places', requireAuth, async (request, response) => {
   const dayId = id.safeParse(request.params.dayId)
   const body = placeBody.safeParse(request.body)
   if (!dayId.success || !body.success) return sendError(response, 400, 'INVALID_PLACE_ITEM', 'Place ID and trip revision are required.')
-  const { db } = response.locals.auth as AuthContext
-  try { response.status(201).json({ item: await addPlaceToDay(db, dayId.data, body.data.expected_revision, body.data.place_id) }) }
+  const { db, userId } = response.locals.auth as AuthContext
+  try { response.status(201).json({ item: await addPlaceToDay(db, userId, dayId.data, body.data.expected_revision, body.data.place_id) }) }
   catch (cause) {
+    if (cause instanceof TripPlaceError) return sendError(response, 422, 'PLACE_OUTSIDE_DESTINATION', 'Choose a place near this trip destination.')
+    if (cause instanceof DestinationProviderError) {
+      if (cause.code === 'NOT_FOUND') return sendError(response, 422, 'DESTINATION_UNRESOLVED', 'Trip destination could not be verified.')
+      return sendError(response, cause.code === 'NOT_CONFIGURED' ? 503 : 502, 'DESTINATION_UNAVAILABLE', 'Destination verification is unavailable.')
+    }
     if (cause instanceof PlaceProviderError) {
       if (cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'PLACES_NOT_CONFIGURED', 'Place lookup is not configured.')
       if (cause.code === 'NOT_FOUND') return sendError(response, 404, 'PLACE_NOT_FOUND', 'Place could not be verified.')

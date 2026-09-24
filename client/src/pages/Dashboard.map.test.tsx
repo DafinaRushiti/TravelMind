@@ -59,6 +59,7 @@ it('switches between owned trips without mixing their stops', async () => {
   expect(await screen.findByText('Paris museum')).toBeInTheDocument()
   expect(screen.queryByText('Real saved stop')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Continue planning' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&day=day-2')
+  expect(screen.getByRole('link', { name: 'View trip' })).toHaveAttribute('href', '/trips/trip-2?day=day-2')
 })
 
 it('shows a verified walking route only from the selected saved day', async () => {

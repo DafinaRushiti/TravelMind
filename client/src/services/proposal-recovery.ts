@@ -1,4 +1,4 @@
-export type ProposalKind = 'new-trip' | 'itinerary'
+export type ProposalKind = 'new-trip' | 'itinerary' | 'day-revision'
 type StoredProposal = { id: string; kind: ProposalKind; tripId?: string; dayId?: string }
 const prefix = 'travelmind-proposal:'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i

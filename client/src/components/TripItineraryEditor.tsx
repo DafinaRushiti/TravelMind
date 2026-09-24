@@ -27,10 +27,12 @@ export function TripItineraryEditor({ trip, plans, onChange }: { trip: VerifiedT
     const source = plans.find(plan => plan.items.some(item => item.place_id === placeId))
     const item = source?.items.find(value => value.place_id === placeId)
     if (!source || !item) return
+    const changesFixed = item.is_fixed && (date !== source.day_date || (startTime !== undefined && startTime !== item.start_time) || (duration !== undefined && duration !== item.duration_minutes))
+    if (changesFixed && !window.confirm(`This is your reported fixed plan at ${item.start_time}. Choose OK to move or remove it from the fixed schedule; no booking is changed.`)) return
     const remaining = plans.map(plan => ({ ...plan, items: plan.items.filter(value => value.place_id !== placeId), route: null, route_unavailable: false }))
     if (date) {
       const target = remaining.find(plan => plan.day_date === date)
-      const edited = { ...item, start_time: startTime ?? item.start_time, duration_minutes: duration ?? item.duration_minutes }
+      const edited = { ...item, start_time: startTime ?? item.start_time, duration_minutes: duration ?? item.duration_minutes, is_fixed: changesFixed ? false : item.is_fixed }
       if (target) target.items.push(edited)
       else remaining.push({ ...source, day_date: date, items: [edited], route: null, route_unavailable: false })
     }

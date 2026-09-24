@@ -11,6 +11,8 @@ import { NewTripDayPreview, type DayPlanPreview } from '../components/NewTripDay
 import { NewTripConfirmation } from '../components/NewTripConfirmation'
 import { TripItineraryEditor, validateEditableTripPlans } from '../components/TripItineraryEditor'
 import { ProposalRecovery } from '../components/ProposalRecovery'
+import { SavedDayRevision } from '../components/SavedDayRevision'
+import { FixedCommitmentResolver, resolvedFixedStops, type FixedChoice } from '../components/FixedCommitmentResolver'
 import { forgetProposal, rememberProposal } from '../services/proposal-recovery'
 import { authenticatedRequest } from '../services/authenticated-api'
 import { listAllTrips, tripRequest, type Trip } from '../services/trips'
@@ -19,10 +21,16 @@ import type { MapPlace, MapRoute } from '../components/MapboxMap'
 const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
 
 type Message = { role: 'user' | 'assistant'; content: string }
-type Stop = { id: string; title: string; start_time: string | null; duration_minutes: number | null; place_latitude: number | null; place_longitude: number | null }
+type Stop = { id: string; title: string; start_time: string | null; duration_minutes: number | null; place_latitude: number | null; place_longitude: number | null; is_fixed?: boolean }
 type Day = { id: string; date: string; day_number: number; items: Stop[] }
 type Proposal = { id: string; trip_id?: string; expires_at: string; items: { day_id?: string; favorite_id: string; name: string; address: string | null; latitude: number | null; longitude: number | null; start_time: string; duration_minutes: number }[] }
 type Route = { geometry: MapRoute; distanceMeters: number; durationSeconds: number }
+type SavedPlace = { external_place_id: string; name: string; latitude: number; longitude: number; category: string | null; address: string | null }
+function nearPreview(place: SavedPlace, destination: VerifiedTripPreview['destination']) {
+  const rad = Math.PI / 180
+  const a = Math.sin((place.latitude - destination.latitude) * rad / 2) ** 2 + Math.cos(place.latitude * rad) * Math.cos(destination.latitude * rad) * Math.sin((place.longitude - destination.longitude) * rad / 2) ** 2
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) <= 25
+}
 const suggestions = ['What should I see today?', 'Suggest a relaxed afternoon', 'What local food should I try?']
 
 export function AiGuidePage({ session }: { session: Session }) {
@@ -48,13 +56,15 @@ export function AiGuidePage({ session }: { session: Session }) {
   const [includedPlaces, setIncludedPlaces] = useState<DiscoveryPlace[]>([])
   const [newDayPreview, setNewDayPreview] = useState<DayPlanPreview | null>(null)
   const [dayPlans, setDayPlans] = useState<DayPlanPreview[]>([])
+  const [fixedChoices, setFixedChoices] = useState<FixedChoice[]>([])
   function changeDayPlans(plans: DayPlanPreview[]) { forgetProposal(session.user.id, 'new-trip'); setDayPlans(plans) }
-  function clearDiscovery() { forgetProposal(session.user.id, 'new-trip'); setVerifiedPreview(null); setDiscoveryOptions([]); setAiPlaces([]); setAiPlaceOffset(0); setIncludedPlaces([]); setNewDayPreview(null); setDayPlans([]); setSelectedMapId(null) }
+  function clearDiscovery() { forgetProposal(session.user.id, 'new-trip'); setVerifiedPreview(null); setDiscoveryOptions([]); setAiPlaces([]); setAiPlaceOffset(0); setIncludedPlaces([]); setNewDayPreview(null); setDayPlans([]); setFixedChoices([]); setSelectedMapId(null) }
   const trips = useQuery({
     queryKey: ['trips', session.user.id, 'all'],
     queryFn: () => listAllTrips(session),
   })
   const selectedTrip = trips.data?.find(trip => trip.id === tripId)
+  const savedPlaces = useQuery({ queryKey: ['favorites', session.user.id, 'planning'], queryFn: () => authenticatedRequest<{ favorites: SavedPlace[] }>(session, '/api/favorites?page=1'), enabled: Boolean(!tripId && verifiedPreview) })
   const itinerary = useQuery({
     queryKey: ['itinerary', session.user.id, tripId],
     queryFn: () => tripRequest<{ days: Day[]; trip: Trip }>(session, `/api/trips/${tripId}/itinerary`),
@@ -62,6 +72,8 @@ export function AiGuidePage({ session }: { session: Session }) {
   })
   const currentDay = itinerary.data?.days.find(day => day.id === dayId)
   const selectedDayPlan = dayPlans.find(plan => plan.day_date === (tripBrief?.selected_day ?? verifiedPreview?.days[0]?.date))
+  const fixedStops = tripBrief ? resolvedFixedStops(tripBrief, includedPlaces, fixedChoices) : []
+  const fixedPlansReady = fixedStops !== null && fixedStops.every(fixed => dayPlans.some(plan => plan.day_date === fixed.day_date && plan.items.some(item => item.place_id === fixed.place_id && item.start_time === fixed.start_time && item.duration_minutes === fixed.duration_minutes && item.is_fixed)))
   const currentPreviewRoute = selectedDayPlan?.route ?? newDayPreview?.route
   const mappedStops = currentDay?.items.filter(stop => stop.place_latitude !== null && stop.place_longitude !== null) ?? []
   const mapPlaces: MapPlace[] = [
@@ -106,6 +118,10 @@ export function AiGuidePage({ session }: { session: Session }) {
       ])
     },
   })
+  const markFixed = useMutation({
+    mutationFn: (stop: Stop) => authenticatedRequest(session, `/api/trip-items/${stop.id}/fixed`, { method: 'PUT', body: JSON.stringify({ is_fixed: !stop.is_fixed, expected_revision: itinerary.data!.trip.revision }) }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['itinerary', session.user.id, tripId] }) },
+  })
   useEffect(() => {
     if (!proposal) return
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000)
@@ -143,6 +159,7 @@ export function AiGuidePage({ session }: { session: Session }) {
   function updateBrief(value: TripBriefValue) {
     if (!tripBrief || value.destination !== tripBrief.destination || value.start_date !== tripBrief.start_date || value.end_date !== tripBrief.end_date) clearDiscovery()
     else setNewDayPreview(null)
+    if (tripBrief && JSON.stringify(value.commitments) !== JSON.stringify(tripBrief.commitments)) { setFixedChoices([]); changeDayPlans([]) }
     if (value.selected_day !== tripBrief?.selected_day) setSelectedMapId(null)
     setTripBrief(value)
     setBriefQuestions([])
@@ -161,6 +178,7 @@ export function AiGuidePage({ session }: { session: Session }) {
       const next = { ...result.context, selected_day: result.context.selected_day ?? null }
       if (!tripBrief || next.destination !== tripBrief.destination || next.start_date !== tripBrief.start_date || next.end_date !== tripBrief.end_date) clearDiscovery()
       else setNewDayPreview(null)
+      if (tripBrief && JSON.stringify(next.commitments) !== JSON.stringify(tripBrief.commitments)) { setFixedChoices([]); changeDayPlans([]) }
       setTripBrief(next)
       setBriefTurns(previous => [...previous, { question: tripBrief ? briefQuestions[0] ?? 'Brief update' : 'Trip description', answer: message }].slice(-6))
       setBriefQuestions(result.questions)
@@ -235,21 +253,26 @@ export function AiGuidePage({ session }: { session: Session }) {
       </section>
       <div className="min-w-0 space-y-4">
         <section className={`${view === 'plan' ? 'block' : 'hidden lg:block'} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`} aria-label="Current day and proposed plan">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-slate-950">{currentDay ? `Day ${currentDay.day_number} · ${currentDay.date}` : 'Your trip plan'}</h2>{selectedTrip && <Link to={`/trips/${selectedTrip.id}`} className="text-sm font-semibold text-teal-800 underline">Open trip</Link>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-slate-950">{currentDay ? `Day ${currentDay.day_number} · ${currentDay.date}` : 'Your trip plan'}</h2>{selectedTrip && <Link to={`/trips/${selectedTrip.id}${currentDay ? `?day=${currentDay.id}` : ''}`} className="text-sm font-semibold text-teal-800 underline">Open trip</Link>}</div>
           {selectedTrip ? <p className="mt-1 text-sm text-slate-600">{selectedTrip.destination_name} · {selectedTrip.start_date}–{selectedTrip.end_date}</p> : <p className="mt-2 text-sm text-slate-600">Choose a saved trip above or describe a new one in Guide. General questions still work.</p>}
           {!tripId && tripBrief && <>
             <TripBrief value={tripBrief} onChange={updateBrief} onDiscard={() => { clearDiscovery(); setTripBrief(null); setBriefQuestions([]); setBriefTurns([]) }} />
             <TripDestinationPreview key={`${tripBrief.destination}|${tripBrief.start_date}|${tripBrief.end_date}`} session={session} name={tripBrief.destination} start={tripBrief.start_date} end={tripBrief.end_date} onVerified={value => { clearDiscovery(); setVerifiedPreview(value) }} />
             {verifiedPreview && <TripPlaceDiscovery key={verifiedPreview.destination.id} session={session} preview={verifiedPreview} included={includedPlaces} onInclude={place => { setNewDayPreview(null); setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place]) }} onView={place => focusNewTripPlace(place.id)} onOptions={setDiscoveryOptions} />}
+            {verifiedPreview && <FixedCommitmentResolver brief={tripBrief} places={includedPlaces} choices={fixedChoices} onChange={choices => { setFixedChoices(choices); setNewDayPreview(null); changeDayPlans([]) }} />}
+            {verifiedPreview && savedPlaces.data?.favorites.some(place => nearPreview(place, verifiedPreview.destination) && !includedPlaces.some(item => item.id === place.external_place_id)) && <div className="mt-4 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Optional saved places nearby</h3><div className="mt-2 flex flex-wrap gap-2">{savedPlaces.data.favorites.filter(place => nearPreview(place, verifiedPreview.destination) && !includedPlaces.some(item => item.id === place.external_place_id)).slice(0, 8).map(place => <Button key={place.external_place_id} type="button" variant="outline" size="sm" onClick={() => { setNewDayPreview(null); setIncludedPlaces(previous => [...previous, { id: place.external_place_id, name: place.name, latitude: place.latitude, longitude: place.longitude, category: place.category ?? '', address: place.address, provider: 'Geoapify', attribution: '© OpenStreetMap contributors · Geoapify' }]) }}>Include {place.name}</Button>)}</div></div>}
             {includedPlaces.length > 0 && <div className="mt-4 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Places in your preview</h3><ul className="mt-2 space-y-2">{includedPlaces.map(place => <li key={place.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 text-sm ${selectedMapId === place.id ? 'bg-sky-50 ring-1 ring-sky-300' : ''}`}><span>{place.name}</span><span className="flex flex-wrap gap-1"><Button type="button" size="sm" variant="outline" onClick={() => focusNewTripPlace(place.id)}>View on map</Button><Button type="button" size="sm" variant="ghost" onClick={() => { setNewDayPreview(null); setIncludedPlaces(previous => previous.filter(item => item.id !== place.id)); changeDayPlans(dayPlans.map(plan => ({ ...plan, items: plan.items.filter(item => item.place_id !== place.id) })).filter(plan => plan.items.length)) }}>Remove</Button></span></li>)}</ul><p className="mt-3 text-xs text-slate-600">These choices are only in this tab. Nothing is saved until the full plan and confirmation flow is ready.</p></div>}
-            {verifiedPreview && includedPlaces.some(place => !dayPlans.some(plan => plan.items.some(item => item.place_id === place.id))) && <NewTripDayPreview session={session} trip={verifiedPreview} places={includedPlaces.filter(place => !dayPlans.some(plan => plan.items.some(item => item.place_id === place.id)))} selectedDate={tripBrief.selected_day} onSelectDate={date => updateBrief({ ...tripBrief, selected_day: date })} value={newDayPreview} onChange={setNewDayPreview} />}
+            {verifiedPreview && includedPlaces.some(place => !dayPlans.some(plan => plan.items.some(item => item.place_id === place.id))) && <NewTripDayPreview session={session} trip={verifiedPreview} places={includedPlaces.filter(place => !dayPlans.some(plan => plan.items.some(item => item.place_id === place.id)))} selectedDate={tripBrief.selected_day} onSelectDate={date => updateBrief({ ...tripBrief, selected_day: date })} fixedStops={(fixedStops ?? []).filter(item => item.day_date === (tripBrief.selected_day ?? verifiedPreview.days[0].date))} blocked={fixedStops === null} value={newDayPreview} onChange={setNewDayPreview} />}
             {newDayPreview && <Button type="button" className="mt-3" onClick={() => { changeDayPlans([...dayPlans.filter(plan => plan.day_date !== newDayPreview.day_date), newDayPreview].sort((a, b) => a.day_date.localeCompare(b.day_date))); setNewDayPreview(null) }}>Add this day to trip preview</Button>}
             {verifiedPreview && dayPlans.length > 0 && <TripItineraryEditor trip={verifiedPreview} plans={dayPlans} onChange={changeDayPlans} />}
-            {verifiedPreview && dayPlans.length > 0 && !validateEditableTripPlans(dayPlans, verifiedPreview) && <NewTripConfirmation key={`${verifiedPreview.destination.id}:${JSON.stringify(dayPlans.map(plan => ({ date: plan.day_date, items: plan.items.map(item => [item.place_id, item.start_time, item.duration_minutes]) })))}`} session={session} trip={verifiedPreview} dayPlans={dayPlans} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })} />}
+            {verifiedPreview && dayPlans.length > 0 && !fixedPlansReady && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Resolve and schedule every fixed plan at its reported place and time before final review.</p>}
+            {verifiedPreview && dayPlans.length > 0 && fixedPlansReady && !validateEditableTripPlans(dayPlans, verifiedPreview) && <NewTripConfirmation key={`${verifiedPreview.destination.id}:${JSON.stringify(dayPlans.map(plan => ({ date: plan.day_date, items: plan.items.map(item => [item.place_id, item.start_time, item.duration_minutes, item.is_fixed]) })))}`} session={session} trip={verifiedPreview} dayPlans={dayPlans} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })} />}
           </>}
           {tripId && <>
             {itinerary.isPending && <p role="status" className="mt-2 text-sm text-slate-600">Loading trip days…</p>}{itinerary.isError && <p role="alert" className="mt-2 text-sm text-red-700">Trip days could not load. <Button variant="outline" size="sm" onClick={() => void itinerary.refetch()}>Try again</Button></p>}
-            {currentDay?.items.length ? <ol className="mt-4 space-y-2">{currentDay.items.map((stop, index) => <li key={stop.id} className={`flex gap-3 rounded-xl p-3 ${selectedMapId === stop.id ? 'bg-sky-50 ring-1 ring-sky-300' : 'bg-slate-50'}`}><span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-700 text-xs font-bold text-white">{index + 1}</span><div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">{stop.title}</p><p className="text-sm text-slate-600">{stop.start_time?.slice(0, 5) ?? 'Time not set'}{stop.duration_minutes ? ` · ${stop.duration_minutes} min` : ''}</p>{stop.place_latitude !== null && stop.place_longitude !== null && <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => { setSelectedMapId(stop.id); setView('map') }}>View {stop.title} on map</Button>}</div></li>)}</ol> : currentDay ? <p className="mt-3 rounded-xl bg-sky-50 p-4 text-sm text-slate-700">No stops on this day yet.</p> : itinerary.data?.days.length === 0 ? <p className="mt-3 text-sm text-slate-600">Add a day in My Trips to start planning.</p> : null}
+            {currentDay?.items.length ? <ol className="mt-4 space-y-2">{currentDay.items.map((stop, index) => <li key={stop.id} className={`flex gap-3 rounded-xl p-3 ${selectedMapId === stop.id ? 'bg-sky-50 ring-1 ring-sky-300' : 'bg-slate-50'}`}><span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-700 text-xs font-bold text-white">{index + 1}</span><div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">{stop.title}{stop.is_fixed ? ' · user-reported fixed plan' : ''}</p><p className="text-sm text-slate-600">{stop.start_time?.slice(0, 5) ?? 'Time not set'}{stop.duration_minutes ? ` · ${stop.duration_minutes} min` : ''}</p><div className="mt-2 flex flex-wrap gap-2">{stop.place_latitude !== null && stop.place_longitude !== null && <Button type="button" size="sm" variant="outline" onClick={() => { setSelectedMapId(stop.id); setView('map') }}>View {stop.title} on map</Button>}<Button type="button" size="sm" variant="outline" disabled={markFixed.isPending || !stop.start_time || !stop.duration_minutes} onClick={() => { if (stop.is_fixed && !window.confirm(`Remove the fixed-plan label from ${stop.title}? This does not change a booking.`)) return; markFixed.mutate(stop) }}>{stop.is_fixed ? 'Make flexible' : 'Mark as fixed plan'}</Button></div></div></li>)}</ol> : currentDay ? <p className="mt-3 rounded-xl bg-sky-50 p-4 text-sm text-slate-700">No stops on this day yet.</p> : itinerary.data?.days.length === 0 ? <p className="mt-3 text-sm text-slate-600">Add a day in My Trips to start planning.</p> : null}
+            {markFixed.isError && <p role="alert" className="mt-2 text-sm text-red-700">{markFixed.error.message} The fixed-plan label was not changed.</p>}
+            {currentDay?.items.length ? <SavedDayRevision key={`${tripId}:${dayId}`} session={session} tripId={tripId} dayId={dayId} fixedStops={currentDay.items.filter(item => item.is_fixed).map(item => item.title)} onApplied={() => { setSavedNotice('The reviewed day changes were saved.'); void Promise.all([queryClient.invalidateQueries({ queryKey: ['itinerary', session.user.id, tripId] }), queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })]) }} /> : null}
             <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="font-bold text-slate-900">Suggest stops for this day</h3><p className="mt-1 text-xs text-slate-600">This first version chooses from your saved places. Direct place discovery is next.</p><label className="mt-3 block text-sm font-medium text-slate-800">Preferences (optional)<textarea aria-label="Planning preferences" className="mt-1 min-h-20 w-full rounded-md border border-slate-200 p-3" maxLength={500} value={preferences} onChange={event => { setPreferences(event.target.value); setProposal(null) }} placeholder="A relaxed morning with art and lunch" disabled={generate.isPending || apply.isPending} /></label><Button type="button" className="mt-3 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={!dayId || generate.isPending || apply.isPending} onClick={() => { setProposal(null); generate.mutate() }}>{generate.isPending ? 'Preparing options…' : 'Suggest a day plan'}</Button>{generate.isError && <p role="alert" className="mt-2 text-sm text-red-700">{generate.error.message}</p>}</div>
           </>}
           {savedNotice && <p role="status" className="mt-4 rounded-lg bg-teal-50 p-3 text-sm text-teal-900">{savedNotice}</p>}

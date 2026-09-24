@@ -22,6 +22,29 @@ const operation = { placeId: 'geo-test-1', name: 'Verified test place', latitude
 const payload = { p_title: 'Barcelona test', p_destination_name: 'Barcelona', p_destination_country: 'Spain', p_destination_timezone: 'Europe/Madrid', p_start_date: '2028-02-28', p_end_date: '2028-03-01', p_day_date: '2028-02-29', p_operations: [operation] }
 
 describe('new-trip proposal ownership and atomic confirmation (local Supabase)', () => {
+  it('preserves exact user-reported fixed stops in a multi-day confirmation', async () => {
+    process.env.SUPABASE_URL = localUrl
+    process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+    const [alice, bob] = await Promise.all([signup(), signup()])
+    const operations = [{ ...operation, dayDate: '2028-02-28' }, { ...operation, placeId: 'geo-test-2', name: 'Park', dayDate: '2028-02-29', startTime: '11:00' }]
+    const fixed = [{ dayDate: '2028-02-28', placeId: operation.placeId, startTime: '09:00', durationMinutes: 60 }]
+    const args = { ...payload, p_day_date: undefined, p_operations: operations, p_fixed_commitments: fixed }
+    const mismatched = await rpc(alice.token, 'create_ai_multi_day_trip_proposal_with_commitments', { ...args, p_fixed_commitments: [{ ...fixed[0], startTime: '10:00' }] })
+    expect(mismatched.ok).toBe(false)
+    const created = await rpc(alice.token, 'create_ai_multi_day_trip_proposal_with_commitments', args)
+    expect(created.status).toBe(200)
+    const proposal = await created.json() as { id: string; fixed_commitments: unknown[] }
+    expect(proposal.fixed_commitments).toEqual(fixed)
+    expect((await rpc(bob.token, 'apply_ai_new_trip_proposal', { p_proposal_id: proposal.id })).ok).toBe(false)
+    const applied = await rpc(alice.token, 'apply_ai_new_trip_proposal', { p_proposal_id: proposal.id })
+    expect(applied.status).toBe(200)
+    const tripId = (await applied.json() as { trip_id: string }).trip_id
+    const itinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set('Authorization', `Bearer ${alice.token}`)
+    expect(itinerary.body.days[0].items[0]).toMatchObject({ title: operation.name, is_fixed: true, start_time: '09:00:00' })
+    expect(itinerary.body.days[1].items[0]).toMatchObject({ title: 'Park', is_fixed: false })
+    const foreign = await rpc(bob.token, 'set_trip_item_fixed', { p_item_id: itinerary.body.days[1].items[0].id, p_expected_revision: 1, p_is_fixed: true })
+    expect(foreign.ok).toBe(false)
+  })
   it('atomically creates stops on two days and returns one trip on retry', async () => {
     process.env.SUPABASE_URL = localUrl
     process.env.SUPABASE_PUBLISHABLE_KEY = publicKey

@@ -2,6 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { checkError, getTrip, TripServiceError } from './trip-service'
 import { getPlaceDetails } from './place-service'
+import { resolveDestinationCenter } from './destination-service'
+import { nearDestination } from './new-trip-day-service'
+
+export class TripPlaceError extends Error {
+  constructor(public readonly code: 'OUTSIDE_DESTINATION') { super(code) }
+}
 
 export const daySchema = z.object({
   id: z.string().uuid(), trip_id: z.string().uuid(), date: z.string(),
@@ -15,6 +21,7 @@ export const itemSchema = z.object({
   place_latitude: z.number().nullable(), place_longitude: z.number().nullable(),
   place_category: z.string().nullable(), place_address: z.string().nullable(),
   place_source: z.literal('openstreetmap').nullable(), place_retrieved_at: z.string().nullable(),
+  is_fixed: z.boolean().default(false),
 })
 export type TripDay = z.infer<typeof daySchema>
 export type TripItem = z.infer<typeof itemSchema>
@@ -76,6 +83,12 @@ export async function deleteItem(db: SupabaseClient, itemId: string, revision: n
   if (data !== true) throw new TripServiceError('UNAVAILABLE')
 }
 
+export async function setItemFixed(db: SupabaseClient, itemId: string, revision: number, isFixed: boolean) {
+  const { data, error } = await db.rpc('set_trip_item_fixed', { p_item_id: itemId, p_expected_revision: revision, p_is_fixed: isFixed })
+  checkError(error)
+  return parse(itemSchema, data)
+}
+
 export async function moveItem(db: SupabaseClient, itemId: string, targetDayId: string, targetPosition: number, revision: number) {
   const { data, error } = await db.rpc('move_trip_item', {
     p_item_id: itemId, p_target_day_id: targetDayId,
@@ -85,8 +98,14 @@ export async function moveItem(db: SupabaseClient, itemId: string, targetDayId: 
   return parse(itemSchema, data)
 }
 
-export async function addPlaceToDay(db: SupabaseClient, dayId: string, revision: number, placeId: string) {
+export async function addPlaceToDay(db: SupabaseClient, userId: string, dayId: string, revision: number, placeId: string) {
+  const { data: day, error: dayError } = await db.from('trip_days').select('trip_id').eq('id', dayId).maybeSingle()
+  checkError(dayError)
+  if (!day) throw new TripServiceError('NOT_FOUND')
+  const trip = await getTrip(db, userId, day.trip_id)
   const details = await getPlaceDetails(placeId)
+  const center = await resolveDestinationCenter(trip.destination_name, trip.destination_country)
+  if (!nearDestination(details, center)) throw new TripPlaceError('OUTSIDE_DESTINATION')
   const { data, error } = await db.rpc('add_place_trip_item', {
     p_day_id: dayId, p_expected_revision: revision,
     p_external_place_id: details.external_place_id, p_name: details.name,

@@ -52,9 +52,9 @@ it('prepares an exact multi-day snapshot from edited day plans before saving', a
   expect(await screen.findByText(/2028-02-29 · 11:00 · Park/)).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/new-trip/multi-day-proposals', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ title: 'Barcelona trip', destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-02-29', days: [
-      { date: '2028-02-28', items: [{ place_id: 'geo-1', start_time: '09:00', duration_minutes: 60 }] },
-      { date: '2028-02-29', items: [{ place_id: 'geo-2', start_time: '11:00', duration_minutes: 60 }] },
-    ] }),
+      { date: '2028-02-28', max_walking_km: null, max_leg_meters: null, items: [{ place_id: 'geo-1', start_time: '09:00', duration_minutes: 60 }] },
+      { date: '2028-02-29', max_walking_km: null, max_leg_meters: null, items: [{ place_id: 'geo-2', start_time: '11:00', duration_minutes: 60 }] },
+    ], fixed_commitments: [] }),
   }))
   expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/apply'), expect.anything())
 })

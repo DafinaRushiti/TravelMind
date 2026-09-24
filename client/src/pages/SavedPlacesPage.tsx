@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { PlacePhoto } from '../components/PlacePhoto'
 import { AddPlaceToTrip } from '../components/AddPlaceToTrip'
-import { tripRequest, type Trip } from '../services/trips'
+import { listAllTrips } from '../services/trips'
 
 interface Favorite {
   id: string; external_place_id: string; name: string; latitude: number; longitude: number;
@@ -22,8 +22,8 @@ export function SavedPlacesPage({ session }: { session: Session }) {
   const [actionError, setActionError] = useState('')
   const [addFavoriteId, setAddFavoriteId] = useState<string | null>(null)
   const trips = useQuery({
-    queryKey: ['trips', session.user.id, 1],
-    queryFn: () => tripRequest<{ trips: Trip[] }>(session, '/api/trips?page=1'),
+    queryKey: ['trips', session.user.id, 'all'],
+    queryFn: () => listAllTrips(session),
   })
   const list = useQuery({
     queryKey: ['favorites', session.user.id, page, tripId],
@@ -41,11 +41,11 @@ export function SavedPlacesPage({ session }: { session: Session }) {
   }
   const visible = (list.data?.favorites ?? []).filter(value => `${value.name} ${value.address ?? ''} ${value.category ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase()))
   const addFavorite = list.data?.favorites.find(value => value.id === addFavoriteId)
-  const selectedTrip = trips.data?.trips.find(value => value.id === tripId)
+  const selectedTrip = trips.data?.find(value => value.id === tripId)
 
   return <div className="mx-auto max-w-7xl space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Places worth keeping</h1><p className="mt-2 text-slate-600">Your favorites, ready for your next trip.</p></div><Button asChild className="bg-[#075b60] text-white hover:bg-[#074a4f]"><Link to="/explore">Explore places</Link></Button></div>
-    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-3xl"><label className="block text-sm font-semibold text-slate-700">Search saved places<Input className="mt-2 h-11 bg-white" type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Name, address, or category" /></label><label className="block text-sm font-semibold text-slate-700">City for trip<select aria-label="City for trip" className="mt-2 h-11 w-full rounded-md border border-slate-200 bg-white px-3 font-normal" value={tripId} onChange={event => { setTripId(event.target.value); setPage(1); setAddFavoriteId(null) }}><option value="">All saved places</option>{trips.data?.trips.map(value => <option key={value.id} value={value.id}>{value.destination_name}{value.destination_country ? `, ${value.destination_country}` : ''}</option>)}</select></label></div>
+    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-3xl"><label className="block text-sm font-semibold text-slate-700">Search saved places<Input className="mt-2 h-11 bg-white" type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Name, address, or category" /></label><label className="block text-sm font-semibold text-slate-700">City for trip<select aria-label="City for trip" className="mt-2 h-11 w-full rounded-md border border-slate-200 bg-white px-3 font-normal" value={tripId} onChange={event => { setTripId(event.target.value); setPage(1); setAddFavoriteId(null) }}><option value="">All saved places</option>{trips.data?.map(value => <option key={value.id} value={value.id}>{value.destination_name}{value.destination_country ? `, ${value.destination_country}` : ''}</option>)}</select></label></div>
     {trips.isError && <p role="alert" className="text-sm text-red-700">Trip filters could not load. Your full collection is still available.</p>}
     {selectedTrip && <p className="text-sm text-slate-600">Showing saved places near {selectedTrip.destination_name}. Places saved for other cities stay in All saved places.</p>}
     {addFavorite && <AddPlaceToTrip key={addFavorite.id} session={session} placeId={addFavorite.external_place_id} placeName={addFavorite.name} onClose={() => setAddFavoriteId(null)} />}

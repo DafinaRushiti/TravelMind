@@ -65,6 +65,15 @@ describe('AI itinerary proposals (local Supabase)', () => {
       const proposalId = owned.proposal.id
       expect((await request(app).get(`/api/ai/itinerary/proposals/${proposalId}`).set({ Authorization: `Bearer ${bob.token}` })).status).toBe(404)
       expect((await request(app).get(`/api/trips/${tripId}/itinerary`).set({ Authorization: `Bearer ${alice.token}` })).body.days[0].items).toHaveLength(0)
+      const denied = await request(app).post(`/api/ai/itinerary/proposals/${proposalId}/apply`).set({ Authorization: `Bearer ${bob.token}` })
+      expect(denied.status).toBe(404)
+      const applied = await request(app).post(`/api/ai/itinerary/proposals/${proposalId}/apply`).set({ Authorization: `Bearer ${alice.token}` })
+      expect(applied.status).toBe(200)
+      expect(applied.body.proposal).toMatchObject({ id: proposalId, status: 'applied', applied_revision: 2 })
+      const repeated = await request(app).post(`/api/ai/itinerary/proposals/${proposalId}/apply`).set({ Authorization: `Bearer ${alice.token}` })
+      expect(repeated.body.proposal).toEqual(applied.body.proposal)
+      const savedItinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set({ Authorization: `Bearer ${alice.token}` })
+      expect(savedItinerary.body.days[0].items).toEqual([expect.objectContaining({ title: 'Museum', start_time: '10:30:00', duration_minutes: 60 })])
     } finally { center.mockRestore() }
   })
   it('enforces ownership, exact confirmation, one atomic apply, and direct-write denial', async () => {

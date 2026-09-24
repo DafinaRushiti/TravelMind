@@ -36,7 +36,7 @@ export function Dashboard({ session }: { session: Session }) {
     enabled: Boolean(trip && day && mapPlaces.length >= 2), retry: false,
   })
   const guideLink = trip ? `/ai-guide?trip=${trip.id}${day ? `&day=${day.id}` : ''}` : '/ai-guide'
-  const detailLink = trip ? `/trips/${trip.id}` : '/trips'
+  const detailLink = trip ? `/trips/${trip.id}${day ? `?day=${day.id}` : ''}` : '/trips'
 
   return <div className="mx-auto max-w-[1500px] space-y-5" aria-labelledby="dashboard-heading">
     <section className="rounded-3xl border border-sky-100 bg-gradient-to-r from-sky-100 via-cyan-50 to-white p-6 sm:p-8">
