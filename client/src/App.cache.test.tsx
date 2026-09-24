@@ -15,10 +15,11 @@ jest.mock('./lib/supabase', () => ({ supabase: { auth: {
 
 describe('account cache isolation', () => {
   it('clears the former user’s cached trip data on sign-out', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ trips: [], hasMore: false }) })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(['trips', 'user-a', 1], { trips: [{ title: 'Private trip' }] })
     render(<QueryClientProvider client={client}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>)
-    await screen.findByRole('heading', { name: 'Barcelona Spain' })
+    await screen.findByRole('heading', { name: 'Where to next?' })
     act(() => { authChanged?.('SIGNED_OUT', null) })
     await waitFor(() => expect(client.getQueryData(['trips', 'user-a', 1])).toBeUndefined())
   })

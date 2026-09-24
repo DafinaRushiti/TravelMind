@@ -33,6 +33,13 @@ export async function listFavorites(db: SupabaseClient, userId: string, page: nu
   return { favorites: data.slice(0, 50).map(parseFavorite), page, hasMore: data.length > 50 }
 }
 
+export async function getFavorite(db: SupabaseClient, userId: string, id: string) {
+  const { data, error } = await db.from('favorites').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
+  if (error) throw new FavoriteServiceError('UNAVAILABLE')
+  if (!data) throw new FavoriteServiceError('NOT_FOUND')
+  return parseFavorite(data)
+}
+
 export async function saveFavorite(db: SupabaseClient, placeId: string) {
   const details = await getPlaceDetails(placeId)
   const { data, error } = await db.rpc('save_favorite', {

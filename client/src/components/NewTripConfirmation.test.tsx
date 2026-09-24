@@ -23,3 +23,38 @@ it('shows the exact server proposal and only saves on explicit confirmation', as
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
   expect(screen.getByRole('link', { name: 'Open your trip' })).toHaveAttribute('href', '/trips/00000000-0000-4000-8000-000000000002')
 })
+
+it('blocks confirmation of an expired snapshot and offers a status check', async () => {
+  const expired = { ...proposal, expires_at: '2020-01-01T00:00:00Z' }
+  const fetchMock = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/ai/new-trip/proposals')
+    ? { ok: true, json: async () => ({ proposal: expired }) }
+    : { ok: true, json: async () => ({ proposal: expired }) })
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NewTripConfirmation session={session} trip={trip} dayPlan={dayPlan} onSaved={jest.fn()} /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare final review' }))
+  expect(await screen.findByText(/This review expired/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Confirm and create trip' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Check save status' }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/api/ai/new-trip/proposals/${proposal.id}`), expect.anything()))
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/apply'), expect.anything())
+})
+
+it('prepares an exact multi-day snapshot from edited day plans before saving', async () => {
+  const second = { ...dayPlan, day_date: '2028-02-29', items: [{ ...dayPlan.items[0], place_id: 'geo-2', name: 'Park', start_time: '11:00' }] }
+  const multiTrip = { ...trip, days: [...trip.days, { date: '2028-02-29', day_number: 2 }] }
+  const multiProposal = { ...proposal, end_date: '2028-02-29', multi_day_operations: [
+    { ...proposal.operations[0], dayDate: '2028-02-28' }, { placeId: 'geo-2', name: 'Park', startTime: '11:00', durationMinutes: 60, dayDate: '2028-02-29' },
+  ] }
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ proposal: multiProposal }) })
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NewTripConfirmation session={session} trip={multiTrip} dayPlans={[dayPlan, second]} onSaved={jest.fn()} /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare final review' }))
+  expect(await screen.findByText(/2028-02-29 · 11:00 · Park/)).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/new-trip/multi-day-proposals', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ title: 'Barcelona trip', destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-02-29', days: [
+      { date: '2028-02-28', items: [{ place_id: 'geo-1', start_time: '09:00', duration_minutes: 60 }] },
+      { date: '2028-02-29', items: [{ place_id: 'geo-2', start_time: '11:00', duration_minutes: 60 }] },
+    ] }),
+  }))
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/apply'), expect.anything())
+})

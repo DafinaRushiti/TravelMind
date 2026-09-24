@@ -12,7 +12,7 @@ Creation should resolve the destination and timezone, show dates as days, and le
 | --- | --- | --- |
 | Public landing | [01 Landing](references/ui-mockups/01-landing-page.png) | Implement when the public entry page is in scope |
 | Login and registration | [02 Login](references/ui-mockups/02-login-page.png), [03 Register](references/ui-mockups/03-register-page.png) | Phase 3 authentication |
-| App shell and dashboard | [Original dashboard reference](references/dashboard-reference.png) for layout; [04 Dashboard](references/ui-mockups/04-dashboard.png) for TravelMind styling | Phase 2; real map and data arrive in later phases |
+| App shell and dashboard | [Original dashboard reference](references/dashboard-reference.png) for layout; [04 Dashboard](references/ui-mockups/04-dashboard.png) for TravelMind styling | The dashboard now uses real owned trips, destination-local dates, actual day stops, and a Mapbox route when available. Mockup content is visual guidance, never placeholder user data. |
 | Place discovery | [05 Explore](references/ui-mockups/05-explore.png) | Phase 5 search and maps |
 | Trip list and itinerary | [06 My Trips](references/ui-mockups/06-my-trips-v2.png), [07 Trip Details](references/ui-mockups/07-trip-details.png) | Phase 4 trips; Phase 6 real routes |
 | Favorites | [08 Saved Places](references/ui-mockups/08-saved-places.png) | Phase 5 saved places |

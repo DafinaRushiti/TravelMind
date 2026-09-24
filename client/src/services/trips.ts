@@ -24,3 +24,13 @@ export async function tripRequest<T>(session: Session, path: string, options?: R
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
+
+export async function listAllTrips(session: Session): Promise<Trip[]> {
+  const trips: Trip[] = []
+  for (let page = 1; page <= 100; page++) {
+    const result = await tripRequest<{ trips: Trip[]; hasMore: boolean }>(session, `/api/trips?page=${page}`)
+    trips.push(...result.trips)
+    if (!result.hasMore) return trips
+  }
+  throw new Error('Too many trips to load. Please try My Trips.')
+}

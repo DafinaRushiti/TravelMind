@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { app } from '../app'
+import { createClient } from '@supabase/supabase-js'
+import { executeAiTool } from '../services/ai-tool-service'
+import * as destinationService from '../services/destination-service'
 
 const apiUrl = process.env.LOCAL_SUPABASE_URL
 const anonKey = process.env.LOCAL_SUPABASE_ANON_KEY
@@ -33,6 +36,37 @@ async function rpc(name: string, token: string, body: object) {
 const fields = { title: 'Barcelona', destination_name: 'Barcelona', destination_country: 'Spain', destination_timezone: 'Europe/Madrid', start_date: '2026-10-01', end_date: '2026-10-02' }
 
 describe('AI itinerary proposals (local Supabase)', () => {
+  it('isolates tool proposals across real authenticated users', async () => {
+    process.env.SUPABASE_URL = localUrl
+    process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+    const [alice, bob] = await Promise.all([signup(), signup()])
+    const trip = await request(app).post('/api/trips').set({ Authorization: `Bearer ${alice.token}` }).send(fields)
+    expect(trip.status).toBe(201)
+    const tripId = trip.body.trip.id as string
+    const day = await request(app).post(`/api/trips/${tripId}/days`).set({ Authorization: `Bearer ${alice.token}` }).send({ date: '2026-10-01', expected_revision: 0 })
+    expect(day.status).toBe(201)
+    const dayId = day.body.day.id as string
+    const saved = await rpc('save_favorite', alice.token, { p_external_place_id: `poi-${randomUUID()}`, p_name: 'Museum', p_latitude: 41.4, p_longitude: 2.17, p_category: 'tourism', p_address: 'Barcelona' })
+    expect(saved.status).toBe(200)
+    const favoriteId = saved.body.id as string
+    const db = (token: string) => createClient(localUrl, publicKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    })
+    const args = { name: 'propose_saved_place_addition', arguments: {
+      trip_id: tripId, day_id: dayId, favorite_id: favoriteId, expected_revision: 1, start_time: '10:30', duration_minutes: 60,
+    } }
+    const center = jest.spyOn(destinationService, 'resolveDestinationCenter').mockResolvedValue({ latitude: 41.39, longitude: 2.17 })
+    try {
+      await expect(executeAiTool({ userId: bob.id, db: db(bob.token) }, args)).rejects.toThrow()
+      const owned = await executeAiTool({ userId: alice.id, db: db(alice.token) }, args)
+      expect(owned).toMatchObject({ tool: 'propose_saved_place_addition', proposal: { status: 'pending' } })
+      if (owned.tool !== 'propose_saved_place_addition') throw new Error('Expected an owned pending proposal')
+      const proposalId = owned.proposal.id
+      expect((await request(app).get(`/api/ai/itinerary/proposals/${proposalId}`).set({ Authorization: `Bearer ${bob.token}` })).status).toBe(404)
+      expect((await request(app).get(`/api/trips/${tripId}/itinerary`).set({ Authorization: `Bearer ${alice.token}` })).body.days[0].items).toHaveLength(0)
+    } finally { center.mockRestore() }
+  })
   it('enforces ownership, exact confirmation, one atomic apply, and direct-write denial', async () => {
     process.env.SUPABASE_URL = localUrl
     process.env.SUPABASE_PUBLISHABLE_KEY = publicKey

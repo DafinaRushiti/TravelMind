@@ -5,7 +5,7 @@ import { sendError } from '../middleware/errors'
 import { aiConfigured } from '../services/ai-service'
 import { AiUsageError, finishAiUsage, reserveAiUsage } from '../services/ai-usage-service'
 import { AiProposalError, applyAiProposal, createAiProposal, getAiProposal } from '../services/ai-proposal-service'
-import { listFavorites } from '../services/favorite-service'
+import { getFavorite, listFavorites } from '../services/favorite-service'
 import { DestinationProviderError, resolveDestinationCenter } from '../services/destination-service'
 import { getItinerary } from '../services/itinerary-service'
 import { generateItinerary, ItineraryGenerationError } from '../services/itinerary-generation-service'
@@ -89,7 +89,18 @@ aiItineraryRouter.get('/proposals/:id', async (request, response) => {
   const proposalId = id.safeParse(request.params.id)
   if (!proposalId.success) return sendError(response, 400, 'INVALID_PROPOSAL_ID', 'Proposal ID is invalid.')
   const { db, userId } = response.locals.auth as AuthContext
-  try { response.json({ proposal: await getAiProposal(db, userId, proposalId.data) }) }
+  try {
+    const proposal = await getAiProposal(db, userId, proposalId.data)
+    const itinerary = await getItinerary(db, userId, proposal.trip_id)
+    const items = await Promise.all(proposal.operations.map(async operation => {
+      const favorite = await getFavorite(db, userId, operation.favoriteId).catch(() => null)
+      const day = itinerary.days.find(value => value.id === operation.dayId)
+      return { day_id: operation.dayId, date: day?.date ?? null, favorite_id: operation.favoriteId,
+        name: favorite?.name ?? 'Saved place unavailable', address: favorite?.address ?? null,
+        start_time: operation.startTime, duration_minutes: operation.durationMinutes }
+    }))
+    response.json({ proposal: { ...proposal, items } })
+  }
   catch (cause) { proposalError(response, cause) }
 })
 

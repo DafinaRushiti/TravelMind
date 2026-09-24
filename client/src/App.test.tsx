@@ -14,7 +14,10 @@ jest.mock('./lib/supabase', () => ({
   } },
 }))
 
-function renderApp() { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>) }
+function renderApp() {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ trips: [], hasMore: false }) })
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>)
+}
 
 describe('App shell', () => {
   it('renders the primary navigation and active dashboard link', async () => {
@@ -24,31 +27,27 @@ describe('App shell', () => {
     expect(screen.getByRole('navigation', { name: /primary navigation/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
-    expect(screen.getByRole('link', { name: 'My Trips' })).toHaveAttribute('href', '/trips')
+    expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'My Trips' })).toHaveAttribute('href', '/trips')
     expect(screen.getByRole('link', { name: 'Saved Places' })).toHaveAttribute('href', '/saved')
     expect(screen.getByRole('link', { name: 'AI Guide' })).toHaveAttribute('href', '/ai-guide')
     expect(screen.getByLabelText('Settings coming later')).toBeInTheDocument()
   })
 
-  it('renders labeled dashboard previews without presenting future services as active', async () => {
+  it('renders a real-trip empty state without sample Barcelona data', async () => {
     renderApp()
-    await screen.findByRole('heading', { name: 'Barcelona Spain' })
+    await screen.findByText('No upcoming trip yet')
 
     expect(screen.getByRole('searchbox', { name: /search destinations/i })).toBeDisabled()
-    expect(screen.getByRole('heading', { name: 'Barcelona Spain' })).toBeInTheDocument()
-    expect(screen.getByText(/Real nearby places/)).toBeInTheDocument()
-    expect(screen.getByText(/Live AI suggestions arrive in a later phase/i)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /Recommended places/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Where to next?' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide')
+    expect(screen.queryByText(/sample trip/i)).not.toBeInTheDocument()
   })
 
-  it('offers real place categories and a clear map setup state', async () => {
+  it('does not show a map or invented place filters before a trip exists', async () => {
     renderApp()
-    await screen.findByRole('group', { name: /filter nearby places/i })
-    const filters = screen.getByRole('group', { name: /filter nearby places/i })
-
-    fireEvent.click(within(filters).getByRole('button', { name: 'restaurants' }))
-    expect(within(filters).getByRole('button', { name: 'restaurants' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Map setup pending')).toBeInTheDocument()
+    await screen.findByText('No upcoming trip yet')
+    expect(screen.queryByRole('group', { name: /filter nearby places/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Map setup pending')).not.toBeInTheDocument()
   })
 
   it('opens and closes the mobile navigation menu', async () => {

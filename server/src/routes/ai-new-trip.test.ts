@@ -6,6 +6,7 @@ import * as previewService from '../services/trip-preview-service'
 import * as placeService from '../services/place-service'
 import * as dayService from '../services/new-trip-day-service'
 import * as routingService from '../services/routing-service'
+import * as proposalService from '../services/new-trip-proposal-service'
 import { aiNewTripRouter } from './ai-new-trip'
 
 jest.mock('../middleware/auth', () => ({ requireAuth: (_request: express.Request, response: express.Response, next: express.NextFunction) => { response.locals.auth = { db: {}, userId: 'user-a' }; next() } }))
@@ -37,4 +38,18 @@ it('rejects duplicate place IDs before provider or model work', async () => {
   const response = await request(app).post('/api/ai/new-trip/day-preview').send({ ...body, place_ids: ['geo-1', 'geo-1'] })
   expect(response.status).toBe(400)
   expect(preview).not.toHaveBeenCalled()
+})
+
+it('re-verifies every place and prepares one exact multi-day proposal', async () => {
+  const days = [{ date: '2028-02-28', items: [{ place_id: 'geo-1', start_time: '09:00', duration_minutes: 60 }] },
+    { date: '2028-02-29', items: [{ place_id: 'geo-2', start_time: '11:00', duration_minutes: 90 }] }]
+  jest.spyOn(previewService, 'previewTrip').mockResolvedValue({ destination: { id: 'city-1', name: 'Barcelona', country: 'Spain', latitude: 41.39, longitude: 2.17, provider: 'Mapbox', timezone: 'Europe/Madrid' }, days: days.map((day, index) => ({ date: day.date, day_number: index + 1 })), saved: false })
+  jest.spyOn(placeService, 'getPlaceDetails').mockImplementation(async id => ({ external_place_id: id, name: id === 'geo-1' ? 'Museum' : 'Park', latitude: 41.4, longitude: 2.17, category: 'tourism', address: 'Barcelona' }))
+  const create = jest.spyOn(proposalService, 'createMultiDayTripProposal').mockResolvedValue({ id: 'proposal-1', status: 'pending' } as never)
+  const payload = { title: 'Barcelona', destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-03-01', days }
+  const response = await request(app).post('/api/ai/new-trip/multi-day-proposals').send(payload)
+  expect(response.status).toBe(201)
+  expect(create).toHaveBeenCalledWith({}, expect.objectContaining({ operations: [expect.objectContaining({ dayDate: '2028-02-28', placeId: 'geo-1', name: 'Museum' }), expect.objectContaining({ dayDate: '2028-02-29', placeId: 'geo-2', name: 'Park' })] }))
+  expect((await request(app).post('/api/ai/new-trip/multi-day-proposals').send({ ...payload, days: [days[0], { ...days[1], items: days[0].items }] })).status).toBe(400)
+  expect(create).toHaveBeenCalledTimes(1)
 })

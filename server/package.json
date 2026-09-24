@@ -6,7 +6,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "jest",
+    "test": "jest --runInBand",
     "test:db": "jest --config jest.db.config.cjs --runInBand",
     "test:watch": "jest --watch"
   },

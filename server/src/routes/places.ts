@@ -1,11 +1,11 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth } from '../middleware/auth'
+import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
 import { PlaceProviderError, searchPlaces } from '../services/place-service'
 import { getPlaceImage } from '../services/place-image-service'
-import { previewTrip } from '../services/trip-preview-service'
 import { DestinationProviderError } from '../services/destination-service'
+import { AiToolError, executeAiTool } from '../services/ai-tool-service'
 
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),
@@ -27,10 +27,10 @@ placesRouter.post('/discover', requireAuth, async (request, response) => {
   const parsed = discoverySchema.safeParse(request.body)
   if (!parsed.success) return sendError(response, 400, 'INVALID_DISCOVERY', 'Destination or category is invalid.')
   try {
-    const preview = await previewTrip(parsed.data)
-    const result = await searchPlaces(preview.destination.longitude, preview.destination.latitude, parsed.data.category)
-    response.json({ destination: preview.destination, places: result.places })
+    const result = await executeAiTool(response.locals.auth as AuthContext, { name: 'discover_destination_places', arguments: parsed.data })
+    response.json({ destination: result.destination, places: result.tool === 'discover_destination_places' ? result.places : [] })
   } catch (cause) {
+    if (cause instanceof AiToolError) return sendError(response, cause.code === 'UNAUTHORIZED' ? 401 : 400, 'INVALID_DISCOVERY', 'Destination or category is invalid.')
     if (cause instanceof DestinationProviderError) {
       if (cause.code === 'NOT_FOUND') return sendError(response, 400, 'DESTINATION_NOT_VERIFIED', 'Choose and verify a destination again.')
       return sendError(response, cause.code === 'NOT_CONFIGURED' ? 503 : 502, 'DESTINATION_UNAVAILABLE', 'Destination verification is unavailable.')

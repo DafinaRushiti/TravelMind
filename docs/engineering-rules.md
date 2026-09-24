@@ -46,6 +46,7 @@
 - Use Supertest for API integration tests without opening a network port.
 - Add or update focused tests whenever behavior changes.
 - Run relevant tests during development, then run `npm test` and `npm run build` before declaring a task complete.
+- The workspace Jest commands run serially by default. Parallel workers caused load-dependent UI test timeouts on the current development machine; use focused test paths during development and the root suite at milestone boundaries.
 - After completing a task represented in `docs/phases.md`, change its checkbox to `[x]`.
 - Mark a phase complete only when every required item in that phase is complete and verified.
 
