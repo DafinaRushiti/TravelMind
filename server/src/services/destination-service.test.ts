@@ -1,4 +1,4 @@
-import { searchDestinations } from './destination-service'
+import { destinationBounds, resolveDestinationCenter, searchDestinations } from './destination-service'
 
 describe('Mapbox destination search', () => {
   const originalKey = process.env.MAPBOX_ACCESS_TOKEN
@@ -29,5 +29,19 @@ describe('Mapbox destination search', () => {
     process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: { name: 'Missing ID' } }] }) } as Response)
     await expect(searchDestinations('Barcelona')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+  })
+
+  it('resolves only an exact city and country before bounding nearby places', async () => {
+    process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [
+      { properties: { mapbox_id: 'paris', name: 'Paris', feature_type: 'place', coordinates: { longitude: 2.35, latitude: 48.86 }, context: { country: { name: 'France' } } } },
+      { properties: { mapbox_id: 'barcelona', name: 'Barcelona', feature_type: 'place', coordinates: { longitude: 2.17, latitude: 41.39 }, context: { country: { name: 'Spain' } } } },
+    ] }) } as Response)
+    const center = await resolveDestinationCenter('Barcelona', 'Spain')
+    expect(center).toEqual({ longitude: 2.17, latitude: 41.39 })
+    const bounds = destinationBounds(center)
+    expect(2.17).toBeGreaterThan(bounds.west)
+    expect(48.86).toBeGreaterThan(bounds.north)
+    await expect(resolveDestinationCenter('Barcelona', 'France')).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })

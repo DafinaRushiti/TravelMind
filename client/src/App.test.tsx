@@ -26,7 +26,7 @@ describe('App shell', () => {
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
     expect(screen.getByRole('link', { name: 'My Trips' })).toHaveAttribute('href', '/trips')
     expect(screen.getByRole('link', { name: 'Saved Places' })).toHaveAttribute('href', '/saved')
-    expect(screen.getByLabelText('AI Guide coming later')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'AI Guide' })).toHaveAttribute('href', '/ai-guide')
     expect(screen.getByLabelText('Settings coming later')).toBeInTheDocument()
   })
 

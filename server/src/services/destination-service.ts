@@ -11,7 +11,24 @@ const responseSchema = z.object({ features: z.array(z.object({
 })).max(5) })
 
 export class DestinationProviderError extends Error {
-  constructor(public readonly code: 'UNAVAILABLE' | 'NOT_CONFIGURED') { super(code) }
+  constructor(public readonly code: 'UNAVAILABLE' | 'NOT_CONFIGURED' | 'NOT_FOUND') { super(code) }
+}
+
+export type DestinationCenter = { latitude: number; longitude: number }
+
+export async function resolveDestinationCenter(name: string, country: string | null): Promise<DestinationCenter> {
+  const { destinations } = await searchDestinations(country ? `${name}, ${country}` : name)
+  const normalize = (value: string) => value.trim().toLocaleLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  const matches = destinations.filter(value => normalize(value.name) === normalize(name) && (!country || (value.country && normalize(value.country) === normalize(country))))
+  if (matches.length !== 1) throw new DestinationProviderError('NOT_FOUND')
+  return { latitude: matches[0].latitude, longitude: matches[0].longitude }
+}
+
+// A conservative city-area filter until trips store a verified geographic boundary.
+export function destinationBounds(center: DestinationCenter) {
+  const latitudeDelta = 25 / 111.32
+  const longitudeDelta = 25 / (111.32 * Math.max(0.01, Math.cos(center.latitude * Math.PI / 180)))
+  return { south: Math.max(-90, center.latitude - latitudeDelta), north: Math.min(90, center.latitude + latitudeDelta), west: center.longitude - longitudeDelta, east: center.longitude + longitudeDelta }
 }
 
 export async function searchDestinations(query: string) {

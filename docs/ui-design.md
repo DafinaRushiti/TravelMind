@@ -4,6 +4,10 @@ Use the [mockup index](references/ui-mockups/README.md) when implementing or cha
 
 ## Screen routing
 
+The approved [AI-guided workflow](planning-workflow.md) governs interaction and page responsibilities. Existing mockups retain visual authority for branding, hierarchy, colors, and spacing; they do not require the old save-first/manual-day flow. Combine references 07 and 09 for the connected Guide / Plan / Map workspace; a revised workspace mockup has not yet been generated. Keep the map large enough to inspect the selected day's route. Use contextual forms/dialogs for occasional edits rather than permanently displaying every date, move, and remove control. On mobile, Guide / Plan / Map tabs must preserve trip/day selection and preview state.
+
+Creation should resolve the destination and timezone, show dates as days, and lead into planning. Place cards offer Include in preview or Add to trip plus a separate Save for later action. New-trip and change previews need explicit confirmation with clear saved/error states. Dashboard content must eventually follow the real-trip selection rules in the workflow; completing the Phase 2 sample UI did not implement that integration.
+
 | Product area | Reference | Roadmap context |
 | --- | --- | --- |
 | Public landing | [01 Landing](references/ui-mockups/01-landing-page.png) | Implement when the public entry page is in scope |

@@ -4,10 +4,11 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import { mapboxToken } from '../lib/mapbox-config'
 
 export interface MapPlace { id: string; name: string; longitude: number; latitude: number }
+export interface MapRoute { type: 'LineString'; coordinates: [number, number][] }
 
-export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, visible = true }: {
+export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, route = null, visible = true }: {
   center: [number, number]; places: MapPlace[]; selectedId: string | null;
-  onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void; visible?: boolean;
+  onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void; route?: MapRoute | null; visible?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
@@ -26,13 +27,41 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
     return () => { popupRef.current?.remove(); markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = []; map.remove(); mapRef.current = null }
   }, [])
 
-  useEffect(() => { mapRef.current?.flyTo({ center, zoom: 12 }) }, [center[0], center[1]])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !route) return
+    const draw = () => {
+      if (map.getLayer('travelmind-walking-route')) map.removeLayer('travelmind-walking-route')
+      if (map.getSource('travelmind-walking-route')) map.removeSource('travelmind-walking-route')
+      map.addSource('travelmind-walking-route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: route } })
+      map.addLayer({ id: 'travelmind-walking-route', type: 'line', source: 'travelmind-walking-route', paint: { 'line-color': '#087e8b', 'line-width': 5, 'line-opacity': 0.9 } })
+      const bounds = route.coordinates.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(route.coordinates[0], route.coordinates[0]))
+      map.fitBounds(bounds, { padding: 44, maxZoom: 15 })
+    }
+    map.on('load', draw)
+    if (map.isStyleLoaded()) draw()
+    return () => {
+      map.off('load', draw)
+      if (map.getLayer('travelmind-walking-route')) map.removeLayer('travelmind-walking-route')
+      if (map.getSource('travelmind-walking-route')) map.removeSource('travelmind-walking-route')
+    }
+  }, [route])
+
+  useEffect(() => { if (!route) mapRef.current?.flyTo({ center, zoom: 12 }) }, [center[0], center[1], route])
 
   useEffect(() => {
     if (!visible) return
     const frame = requestAnimationFrame(() => mapRef.current?.resize())
     return () => cancelAnimationFrame(frame)
   }, [visible])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => mapRef.current?.resize())
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     const map = mapRef.current
@@ -56,10 +85,10 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       content.className = 'font-semibold text-slate-900'
       content.textContent = selected.name
       popupRef.current = new mapboxgl.Popup({ offset: 24 }).setLngLat([selected.longitude, selected.latitude]).setDOMContent(content).addTo(map)
-      map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
+      if (!route) map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
     }
     return () => { popupRef.current?.remove(); popupRef.current = null; markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = [] }
-  }, [places, selectedId, onSelect])
+  }, [places, selectedId, onSelect, route])
 
   if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">Map setup pending: add a public Mapbox token to client/.env and restart Vite.</div>
   return <div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />

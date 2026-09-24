@@ -9,7 +9,10 @@ jest.mock('mapbox-gl', () => ({
     Map: jest.fn().mockImplementation(() => ({
       addControl: jest.fn(), on: jest.fn(), getCenter: jest.fn(() => ({ lng: 2.18, lat: 41.4 })),
       getZoom: jest.fn(() => 12), flyTo: jest.fn(), resize: jest.fn(), remove: jest.fn(),
+      isStyleLoaded: jest.fn(() => true), getLayer: jest.fn(), getSource: jest.fn(), addSource: jest.fn(), addLayer: jest.fn(),
+      removeLayer: jest.fn(), removeSource: jest.fn(), off: jest.fn(), fitBounds: jest.fn(),
     })),
+    LngLatBounds: jest.fn().mockImplementation(() => ({ extend: jest.fn().mockReturnThis() })),
     NavigationControl: jest.fn(),
     Marker: jest.fn().mockImplementation(({ element }: { element: HTMLElement }) => ({
       getElement: () => element, setLngLat: jest.fn().mockReturnThis(),
@@ -42,4 +45,14 @@ it('connects Mapbox markers, map movement, selection, popup, and cleanup', () =>
   expect(map.flyTo).toHaveBeenCalledWith({ center: [2.1744, 41.4036], zoom: 14 })
   unmount()
   expect(map.remove).toHaveBeenCalledTimes(1)
+})
+
+it('draws a real walking route and keeps its bounds visible', () => {
+  const route = { type: 'LineString' as const, coordinates: [[2.17, 41.39], [2.18, 41.4]] as [number, number][] }
+  render(<MapboxMap center={[2.17, 41.39]} places={places} selectedId="poi-1" onSelect={jest.fn()} onCenterChange={jest.fn()} route={route} />)
+  const map = jest.mocked(mapboxgl.Map).mock.results.at(-1)?.value as mapboxgl.Map
+  expect(map.addSource).toHaveBeenCalledWith('travelmind-walking-route', expect.objectContaining({ type: 'geojson' }))
+  expect(map.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: 'travelmind-walking-route', type: 'line' }))
+  expect(map.fitBounds).toHaveBeenCalled()
+  expect(map.flyTo).not.toHaveBeenCalled()
 })

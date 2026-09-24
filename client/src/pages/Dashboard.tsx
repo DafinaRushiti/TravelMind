@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { authenticatedRequest } from '../services/authenticated-api'
 import { mapboxToken } from '../lib/mapbox-config'
 import type { MapPlace } from '../components/MapboxMap'
+import { PlacePhoto } from '../components/PlacePhoto'
 
 const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
 
@@ -52,7 +53,7 @@ function DashboardMap({ session }: { session: Session }) {
     <div className="h-[370px] sm:h-[440px] lg:h-[410px]">
       <Suspense fallback={<p role="status" className="p-5 text-slate-600">Loading map…</p>}><MapboxMap center={barcelona} places={realPlaces} selectedId={selectedId} onSelect={setSelectedId} onCenterChange={() => undefined} /></Suspense>
     </div>
-    {!mapboxToken ? <p role="status" className="p-3 text-sm text-amber-800">Add a public Mapbox token to client/.env to load the map.</p> : search.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Finding places near Barcelona…</p> : search.isError ? <p role="alert" className="p-3 text-sm text-red-700">Could not load nearby places. <button className="underline" onClick={() => void search.refetch()}>Try again</button></p> : realPlaces.length === 0 ? <p className="p-3 text-sm text-slate-600">No {category} found nearby.</p> : selected ? <p className="p-3 text-sm text-slate-700"><strong>{selected.name}</strong>{selected.address ? ` · ${selected.address}` : ''}</p> : <p className="p-3 text-sm text-slate-600">Select a marker to inspect a place.</p>}
+    {!mapboxToken ? <p role="status" className="p-3 text-sm text-amber-800">Add a public Mapbox token to client/.env to load the map.</p> : search.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Finding places near Barcelona…</p> : search.isError ? <p role="alert" className="p-3 text-sm text-red-700">Could not load nearby places. <button className="underline" onClick={() => void search.refetch()}>Try again</button></p> : realPlaces.length === 0 ? <p className="p-3 text-sm text-slate-600">No {category} found nearby.</p> : selected ? <div className="flex flex-wrap items-center gap-3 p-3"><PlacePhoto session={session} placeId={selected.id} name={selected.name} className="h-20 w-28 rounded-lg" /><p className="min-w-0 text-sm text-slate-700"><strong>{selected.name}</strong>{selected.address ? ` · ${selected.address}` : ''}</p></div> : <p className="p-3 text-sm text-slate-600">Select a marker to inspect a place.</p>}
     <p className="px-3 pb-3 text-xs text-slate-500">Place data: © OpenStreetMap contributors · Geoapify. Map tiles: © Mapbox.</p>
   </section>
 }

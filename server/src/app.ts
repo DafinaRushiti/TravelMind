@@ -7,6 +7,9 @@ import { itineraryRouter } from './routes/itinerary'
 import { placesRouter } from './routes/places'
 import { destinationsRouter } from './routes/destinations'
 import { favoritesRouter } from './routes/favorites'
+import { routingRouter } from './routes/routing'
+import { aiRouter } from './routes/ai'
+import { aiItineraryRouter } from './routes/ai-itinerary'
 
 export const app = express()
 
@@ -21,8 +24,11 @@ app.get('/api/health', (_request, response) => {
 app.use('/api/profile', profilesRouter)
 app.use('/api/trips', tripsRouter)
 app.use('/api', itineraryRouter)
+app.use('/api', routingRouter)
 app.use('/api/places', placesRouter)
 app.use('/api/destinations', destinationsRouter)
 app.use('/api/favorites', favoritesRouter)
+app.use('/api/ai', aiRouter)
+app.use('/api/ai/itinerary', aiItineraryRouter)
 app.use('/api', notFound)
 app.use(handleError)

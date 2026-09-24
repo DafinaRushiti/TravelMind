@@ -4,6 +4,20 @@ Update task checkboxes only after the work is implemented and verified. A phase 
 
 For UI tasks across phases, use `docs/ui-design.md` to find the corresponding screen mockup and responsive requirements. Build mobile, tablet, and desktop behavior with each screen; Phase 11 is a final cross-page check. Mockups guide appearance and do not mark features implemented or change phase dependencies.
 
+## Approved workflow and next delivery order
+
+Follow [planning-workflow.md](planning-workflow.md): describe a trip in AI Guide, choose verified places, review the schedule/map, confirm, and resume from the dashboard. Saved Places is optional and manual editing remains available. The checked tasks in Phases 0–7 describe foundations, not completion of this newly approved journey. In particular, Phase 2 delivered sample dashboard panels, not automatic real-trip selection.
+
+Deliver the first complete journey across Phases 8–10 in this order:
+
+1. Verify the existing proposal foundation (P8-T1–T7 and P8-T11); define planning context, destination/day setup, and confirmation/recovery (P8-T8, P8-T10, P8-T12).
+2. Connect bounded discovery and routing tools with verified candidates (P9-T1–T3, P9-T8), while building the coordinated workspace (P8-T9).
+3. Implement confirmed trip creation and edits, direct place additions, and authorization tests (P9-T4–T7, P9-T9–T10).
+4. Integrate commitments, route feasibility, contextual changes, dashboard selection, and resumption (P10-T1–T4, P10-T6–T9).
+5. Verify the full journey (P10-T5) before product-wide polish and deployment in Phase 11.
+
+These are implementation dependencies, not permission to mark unfinished phases complete. The partial Phase 8 saved-favorites generator is a foundation; it does not satisfy the new-user journey on its own.
+
 ## Phase 0 - Planning — complete
 
 - [x] **P0-T1** Create the project brief and current-state documentation.
@@ -78,34 +92,41 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [x] **P5-T7** Update `docs/api.md` with the implemented place contracts.
 - [x] **P5-T9** Add provider deadlines, safe retry limits, cancellation behavior, and validated response handling.
 
-## Phase 6 - Routing
+## Phase 6 - Routing — complete
 
-- [ ] **P6-T1** Implement directions and route visualization.
-- [ ] **P6-T2** Calculate walking distance and travel duration with Mapbox.
-- [ ] **P6-T3** Add matrix and optimization operations where justified.
-- [ ] **P6-T4** Validate user walking constraints against real routing data.
-- [ ] **P6-T5** Add routing-service tests.
-- [ ] **P6-T6** Update `docs/api.md` with the implemented routing contracts.
+- [x] **P6-T1** Implement directions and route visualization.
+- [x] **P6-T2** Calculate walking distance and travel duration with Mapbox.
+- [x] **P6-T3** Evaluate matrix and optimization operations; neither is justified for the current user-ordered day route, so no extra provider calls are added.
+- [x] **P6-T4** Validate user walking constraints against real routing data.
+- [x] **P6-T5** Add routing-service tests.
+- [x] **P6-T6** Update `docs/api.md` with the implemented routing contracts.
 
-## Phase 7 - Basic AI Guide
+## Phase 7 - Basic AI Guide — complete
 
-- [ ] **P7-T1** Add the backend OpenRouter service.
-- [ ] **P7-T2** Implement basic text chat through the backend.
-- [ ] **P7-T3** Pass controlled destination and trip context.
-- [ ] **P7-T4** Add loading, error, and safe fallback behavior.
-- [ ] **P7-T5** Add AI-service tests with provider calls mocked.
-- [ ] **P7-T6** Update `docs/api.md` with the implemented AI chat contract.
-- [ ] **P7-T7** Add bounded AI requests and atomic database-backed per-user usage/concurrency limits; test quota and provider failures.
+- [x] **P7-T1** Add the backend OpenRouter service.
+- [x] **P7-T2** Implement basic text chat through the backend.
+- [x] **P7-T3** Pass controlled destination and trip context.
+- [x] **P7-T4** Add loading, error, and safe fallback behavior.
+- [x] **P7-T5** Add AI-service tests with provider calls mocked.
+- [x] **P7-T6** Update `docs/api.md` with the implemented AI chat contract.
+- [x] **P7-T7** Add bounded AI requests and atomic database-backed per-user usage/concurrency limits; test quota and provider failures.
 
 ## Phase 8 - Structured itinerary generation
 
-- [ ] **P8-T1** Define Zod schemas for AI itinerary output.
-- [ ] **P8-T2** Validate model output and business constraints.
+- [x] **P8-T1** Define Zod schemas for AI itinerary output.
+- [x] **P8-T2** Validate model output and business constraints.
 - [ ] **P8-T3** Generate editable itineraries from real place data.
-- [ ] **P8-T4** Require appropriate confirmation before persistence.
-- [ ] **P8-T5** Add valid, invalid, and adversarial-output tests.
-- [ ] **P8-T6** Document the implemented structured-output contract.
-- [ ] **P8-T7** Implement owned, expiring proposals with exact UI confirmation, atomic application, revision checks, and duplicate-request protection.
+  - Progress: the interim saved-place proposal generator now limits candidates to the owned trip's verified destination area; direct Geoapify discovery without saved favorites is still pending.
+- [x] **P8-T4** Require appropriate confirmation before persistence.
+- [x] **P8-T5** Add valid, invalid, and adversarial-output tests.
+- [x] **P8-T6** Document the implemented structured-output contract.
+- [x] **P8-T7** Implement owned, expiring proposals with exact UI confirmation, atomic application, revision checks, and duplicate-request protection.
+- [ ] **P8-T8** Define and validate structured planning context for destination, dates, selected day, preferences, and user-reported fixed commitments; extract it from conversation, ask focused clarifications, and support visible correction.
+  - Progress: the new-trip description now yields a validated, editable, unsaved brief for destination, date range, interests, pace, and fixed plans. Selected-day context, multi-turn clarification, and verified destination integration are still pending; do not mark this task complete yet.
+- [ ] **P8-T9** Build the coordinated AI Guide, itinerary preview, and map workspace using mockups 07/09 and the approved workflow; preserve trip/day selection across mobile Guide / Plan / Map tabs and render assistant formatting safely.
+- [ ] **P8-T10** Resolve destination/country/timezone from verified geographic data and preview all days in the inclusive date range; reuse this setup in the manual fallback without requiring typed IANA zones or individual day creation.
+- [x] **P8-T11** Verify proposal database ownership, rollback, expiry, stale edits, and duplicate confirmation; test the UI confirmation flow, verify migrations locally, and roll out verified migrations to the linked environment with documented status.
+- [ ] **P8-T12** Define and implement preview lifecycle: unsaved/saving/saved/error states, discard handling, recovery/expiry, and exact confirmation targets for both new trips and existing-trip changes; document what survives refresh.
 
 ## Phase 9 - Controlled AI tools
 
@@ -116,14 +137,23 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [ ] **P9-T5** Add tool authorization and integration tests.
 - [ ] **P9-T6** Document the implemented AI tools and their authorization rules.
 - [ ] **P9-T7** Route persisted AI changes through proposal confirmation; test unauthorized, stale, repeated, and adversarial tool requests.
+- [ ] **P9-T8** Discover verified destination POIs through backend tools and present a bounded set of cards with Include, Show another, and View on map; support users with no saved favorites and retain candidate provenance.
+- [ ] **P9-T9** Extend confirmed proposals to create a trip, its days, and accepted stops atomically through shared services; record the created trip ID for repeat-safe confirmation and test ownership, validation, rollback, and retries.
+- [ ] **P9-T10** Support direct Add to trip/day from Explore, Saved Places, and the trip workspace using shared place services; keep Save for later separate and preserve manual planning when AI is unavailable.
 
 ## Phase 10 - Intelligent itinerary planning
 
-- [ ] **P10-T1** Combine preferences, time, saved places, and real route data.
+- [ ] **P10-T1** Combine preferences, time, discovered real places, optional saved places, and real route data.
 - [ ] **P10-T2** Support natural-language itinerary modifications.
 - [ ] **P10-T3** Support walking, pacing, food, and proximity constraints.
 - [ ] **P10-T4** Explain resulting itinerary changes to users.
 - [ ] **P10-T5** Add end-to-end planning scenarios.
+- [ ] **P10-T6** Preserve user-reported fixed commitments during generation and edits; resolve ambiguous dates/times/places, detect conflicts, and require user choice before moving a fixed stop. Never imply a booking was verified or made.
+- [ ] **P10-T7** Check proposed schedules with Mapbox travel times/distances and walking limits; distinguish suggested visit durations from verified facts and explain unavailable opening hours or routing data.
+- [ ] **P10-T8** Replace sample dashboard trip/guide content with owned real trips, destination-local today/upcoming selection, a trip switcher, today's stops/map/route, and empty/draft states; test overlapping trips, timezone boundaries, completed exclusions, and manual-status independence per the workflow.
+- [ ] **P10-T9** Connect dashboard, My Trips, trip details, and AI Guide with Continue planning and retained trip/day context; simplify the trip layout around the itinerary and map, with occasional edits in contextual controls.
+
+P10-T5 acceptance includes the complete describe → choose → review route → confirm → dashboard journey with no saved favorites, focused natural-language changes, fixed commitments, manual recovery, provider failure, stale/duplicate confirmation, and cross-user denial. Verify mobile and desktop behavior and record a live provider smoke check. API/schema changes require corresponding documentation and migration tests as they are implemented.
 
 ## Phase 11 - Product polish
 
@@ -136,6 +166,8 @@ Use the provider decision recorded by prerequisite P5-T8 above; it must be compl
 - [ ] **P11-T7** Implement deployment configuration, CORS allowlist, SPA fallback, environment separation, and scaling limits.
 - [ ] **P11-T8** Verify migration rollout, application rollback, database backup/restore, and deployed smoke checks.
 - [ ] **P11-T9** Add structured redacted logs, provider usage diagnostics, and documented retention.
+- [ ] **P11-T10** Enrich real place cards and selected map places with correctly matched, licensed images, attribution, loading/fallback states, and bounded caching; show ratings only after selecting a provider whose rating data and terms are documented. The Commons-linked first slice is implemented, but broader verified photo coverage and a signed-in visual check are still needed.
+  - Progress: added a Geoapify-linked Wikidata `P18` Commons fallback with coordinate and license checks. Keep this task open pending live coverage and visual review; ratings remain unimplemented.
 
 ## Phase 12 - Optional diploma features
 

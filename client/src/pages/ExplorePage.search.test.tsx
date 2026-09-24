@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { ExplorePage } from './ExplorePage'
@@ -27,7 +27,7 @@ describe('Explore place search', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sagrada Familia Barcelona/ }))
     expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sagrada Familia' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Save place' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Explore map' })).getByRole('button', { name: 'Save for later' }))
     expect(await screen.findByText('Place saved to your collection.')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/favorites', expect.objectContaining({ method: 'POST', body: '{"place_id":"poi-1"}' }))
   })

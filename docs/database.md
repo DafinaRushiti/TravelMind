@@ -1,6 +1,6 @@
 # Implemented database schema
 
-Status: all migrations through `20260923170005` were replayed and tested locally, linted, and applied to hosted TravelMind on 2026-09-23. A follow-up dry run reported no pending migrations. A real-account hosted profile/trip/Explore/saved-place UI smoke test remains recommended.
+Status: all migrations through `20260924130000_ai_itinerary_proposals.sql` are applied to linked hosted TravelMind. The proposal migration was verified against local Supabase, linted, applied on 2026-09-24, and followed by a hosted dry run with no pending migrations. A real-account hosted AI proposal UI smoke test remains outstanding.
 
 ## Profiles
 
@@ -36,7 +36,19 @@ Authenticated users can read only their own favorites through RLS. Direct table 
 
 Migration `supabase/migrations/20260923170004_favorite_mutations.sql` adds authenticated owner-scoped save and delete RPCs. Save derives `user_id` from `auth.uid()`, fixes provider/source provenance, records retrieval time in the database, and upserts on `(user_id, provider, external_place_id)`. Delete requires the same owner. Ordinary direct table writes remain denied. An authenticated caller can invoke the RPC directly for their own row, so only the Express API path guarantees a fresh, validated Geoapify details lookup; never treat arbitrary directly written favorite metadata as independently verified provider output. Real-token integration tests cover own-row CRUD, cross-user isolation, and denied direct table writes.
 
-AI conversation/proposal tables are deferred until their features in Phases 7–9; none are represented as implemented here.
+Basic AI chat history stays in the current browser tab. The Phase 8 proposal table below stores only exact pending itinerary operations and their application state, not conversations.
+
+## AI usage reservations
+
+Migration: `supabase/migrations/20260924120000_ai_usage.sql` (replayed and tested locally, linted, and applied to hosted TravelMind on 2026-09-24).
+
+`ai_usage_reservations` stores the caller's user ID, UTC usage day, reservation status (`reserved`, `completed`, or `failed`), creation/expiry time, and optional completion time. It contains no prompt or model response. RLS permits authenticated users to read only their own rows; direct writes are closed. A pair of narrow public RPC wrappers calls private functions that derive the owner from `auth.uid()`. Reservation takes a transaction-scoped advisory lock for that user, then atomically enforces at most 20 attempted requests per UTC day and one unexpired active request. Failed/abandoned requests still consume a daily slot; an abandoned active request expires after 45 seconds. Completion can only update a reservation owned by the caller. Direct local Data API tests cover two simultaneous calls, daily quota, cross-user isolation, and denied direct writes.
+
+## AI itinerary proposals
+
+Migration: `supabase/migrations/20260924130000_ai_itinerary_proposals.sql` (verified locally, linted, and applied to linked hosted TravelMind on 2026-09-24).
+
+`ai_itinerary_proposals` stores the owner, target trip, base revision, 1–8 JSON operations referencing owned trip days and saved favorites, pending/applied status, creation/expiry, and recorded applied revision. Pending proposals expire after ten minutes. RLS allows an authenticated owner to read only their proposals; direct writes are denied. Authenticated RPCs validate ownership and operations, and the apply RPC locks the proposal and trip, checks expiry/revision, inserts place snapshots, increments revision, and records completion in one transaction. A repeated apply returns the recorded result. A failed later operation rolls back earlier inserts. Local direct Data API and Express tests cover cross-user denial, invalid IDs, denied writes, stale/expired proposals, repeat apply, and rollback. No live OpenRouter call is part of the database suite.
 
 ## Trip CRUD functions
 

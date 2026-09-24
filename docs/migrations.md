@@ -1,6 +1,6 @@
 # Database migrations
 
-Status: root Supabase CLI configuration initialized. All nine migrations through `20260923170005` replayed locally with `npx supabase db reset --local`; `npx supabase db lint --local` found no schema errors on 2026-09-23. Direct Data API RLS/grant/constraint tests and real-token Express profile/trip/itinerary/favorite/place-stop tests pass using synthetic local Auth users. All nine migrations were applied to hosted TravelMind on 2026-09-23; a follow-up dry run reported no pending migrations. Read-only hosted Data API checks returned `401` for anonymous access to trips, days, items, and favorites. Add matching direct tests for future tables.
+Status: the first nine migrations through `20260923170005` were applied to hosted TravelMind on 2026-09-23. `20260924120000_ai_usage.sql` and `20260924130000_ai_itinerary_proposals.sql` were applied locally, tested with synthetic local Auth users, linted without schema errors, and applied to the linked hosted project on 2026-09-24. A follow-up hosted dry run reported no pending migrations. Proposal tests cover RLS, direct-write denial, stale/expired proposals, idempotent confirmation, and atomic rollback. Hosted AI proposal UI smoke testing remains outstanding. Read-only hosted Data API checks previously returned `401` for anonymous access to trips, days, items, and favorites.
 
 ## Connection string and local secrets
 

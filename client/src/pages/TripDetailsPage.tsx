@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { tripRequest, type Trip } from '../services/trips'
 import { authenticatedRequest } from '../services/authenticated-api'
-import type { MapPlace } from '../components/MapboxMap'
+import type { MapPlace, MapRoute } from '../components/MapboxMap'
 
 const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
 interface TripItem { id: string; title: string; position: number; start_time: string | null; duration_minutes: number | null; notes: string | null; place_provider: string | null; place_address: string | null; place_latitude: number | null; place_longitude: number | null }
@@ -14,7 +14,16 @@ interface TripDay { id: string; date: string; day_number: number; items: TripIte
 interface Itinerary { trip: Trip; days: TripDay[] }
 interface SavedPlace { id: string; external_place_id: string; name: string }
 interface ItemDraft { title: string; start_time: string; duration_minutes: string; notes: string }
+interface WalkingRoute { distanceMeters: number; durationSeconds: number; geometry: MapRoute; legs: { distanceMeters: number; durationSeconds: number }[]; stopIds: string[]; provider: 'Mapbox' }
 const emptyItem: ItemDraft = { title: '', start_time: '', duration_minutes: '', notes: '' }
+
+function WalkingLimit({ route }: { route: WalkingRoute | null | undefined }) {
+  const [limit, setLimit] = useState('')
+  if (!route) return null
+  const kilometers = Number(limit)
+  const exceeded = limit !== '' && Number.isFinite(kilometers) && kilometers > 0 && route.distanceMeters > kilometers * 1000
+  return <div className="space-y-2 p-3 text-sm"><label className="block font-medium text-slate-700">Maximum walking distance (km)<Input className="mt-1 w-32" type="number" min="0.1" max="50" step="0.1" value={limit} onChange={event => setLimit(event.target.value)} placeholder="Optional" /></label>{limit !== '' && (exceeded ? <p role="status" className="rounded-lg bg-amber-50 p-2 text-amber-900">This day exceeds your {kilometers} km walking limit by {((route.distanceMeters / 1000) - kilometers).toFixed(1)} km.</p> : kilometers > 0 && Number.isFinite(kilometers) ? <p role="status" className="text-teal-800">This route is within your walking limit.</p> : null)}</div>
+}
 
 export function TripDetailsPage({ session }: { session: Session }) {
   const { tripId } = useParams()
@@ -69,6 +78,13 @@ export function TripDetailsPage({ session }: { session: Session }) {
   }
   const data = itinerary.data
   const day = data?.days.find(value => value.id === selectedDay) ?? data?.days[0]
+  const routeStops = day?.items.filter(item => item.place_latitude !== null && item.place_longitude !== null) ?? []
+  const walking = useQuery({
+    queryKey: ['walking-route', session.user.id, tripId, day?.id, data?.trip.revision],
+    queryFn: ({ signal }) => authenticatedRequest<{ route: WalkingRoute | null }>(session, `/api/trips/${tripId}/days/${day?.id}/route`, { signal }),
+    enabled: Boolean(tripId && day && routeStops.length >= 2),
+    retry: false,
+  })
   const mappedItems = data?.days.flatMap(value => value.items.filter(item => typeof item.place_latitude === 'number' && typeof item.place_longitude === 'number')) ?? []
   const mapPlaces: MapPlace[] = mappedItems.map(item => ({ id: item.id, name: item.title, latitude: item.place_latitude!, longitude: item.place_longitude! }))
   const mapItem = mapPlaces.find(value => value.id === selectedMapItem) ?? mapPlaces[0]
@@ -87,6 +103,7 @@ export function TripDetailsPage({ session }: { session: Session }) {
         <h1 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl">{data.trip.title}</h1>
         <p className="mt-2 text-slate-700">{data.trip.destination_name}{data.trip.destination_country ? `, ${data.trip.destination_country}` : ''} · {data.trip.start_date} – {data.trip.end_date}</p>
         <p className="mt-1 text-sm text-slate-600">Times are local to {data.trip.destination_timezone}.</p>
+        <Button asChild className="mt-4 bg-[#075b60] text-white hover:bg-[#074a4f]"><Link to={`/ai-guide?trip=${data.trip.id}${day ? `&day=${day.id}` : ''}`}>Plan with AI Guide</Link></Button>
       </header>
       {actionError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{actionError}</p>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -102,7 +119,7 @@ export function TripDetailsPage({ session }: { session: Session }) {
             </div>}
           </>}
         </section>
-        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">Trip at a glance</h2><p className="mt-3 text-sm text-slate-600">{data.days.length} planned {data.days.length === 1 ? 'day' : 'days'} · {data.days.reduce((count, value) => count + value.items.length, 0)} activities</p>{mapItem ? <div id="trip-map" className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapItem.longitude, mapItem.latitude]} places={mapPlaces} selectedId={mapItem.id} onSelect={setSelectedMapItem} onCenterChange={() => undefined} /></Suspense></div><p className="p-3 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify · Mapbox</p></div> : <p className="mt-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Add a saved place to see your stops on a map. Travel times are not estimated.</p>}</aside>
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">Trip at a glance</h2><p className="mt-3 text-sm text-slate-600">{data.days.length} planned {data.days.length === 1 ? 'day' : 'days'} · {data.days.reduce((count, value) => count + value.items.length, 0)} activities</p>{mapItem ? <div id="trip-map" className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapItem.longitude, mapItem.latitude]} places={mapPlaces} selectedId={mapItem.id} onSelect={setSelectedMapItem} onCenterChange={() => undefined} route={walking.data?.route?.geometry} /></Suspense></div>{routeStops.length >= 2 && (walking.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Calculating walking route…</p> : walking.isError ? <p role="alert" className="p-3 text-sm text-red-700">Walking route unavailable. <Button variant="outline" size="sm" onClick={() => void walking.refetch()}>Try again</Button></p> : walking.data?.route ? <p className="p-3 text-sm font-medium text-teal-900">Day {day?.day_number} walking route: {(walking.data.route.distanceMeters / 1000).toFixed(1)} km · {Math.round(walking.data.route.durationSeconds / 60)} min via Mapbox</p> : null)}<WalkingLimit route={walking.data?.route} /><p className="p-3 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify · Mapbox</p></div> : <p className="mt-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Add a saved place to see your stops on a map. Travel times are not estimated.</p>}</aside>
       </div>
     </>}
   </div>

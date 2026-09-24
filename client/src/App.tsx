@@ -9,6 +9,7 @@ import { ProfilePage } from './pages/ProfilePage'
 import { TripsPage } from './pages/TripsPage'
 import { TripDetailsPage } from './pages/TripDetailsPage'
 import { SavedPlacesPage } from './pages/SavedPlacesPage'
+import { AiGuidePage } from './pages/AiGuidePage'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { supabase } from './lib/supabase'
 
@@ -51,6 +52,7 @@ function App() {
       <Route path="/trips/:tripId" element={session ? <DashboardLayout><TripDetailsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/explore" element={session ? <DashboardLayout><Suspense fallback={<p role="status" className="p-8 text-slate-600">Loading Explore…</p>}><ExplorePage session={session} /></Suspense></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/saved" element={session ? <DashboardLayout><SavedPlacesPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/ai-guide" element={session ? <DashboardLayout><AiGuidePage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to={session ? '/' : '/login'} replace />} />
     </Routes>
   )

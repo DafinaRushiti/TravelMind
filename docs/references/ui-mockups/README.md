@@ -1,5 +1,7 @@
 # TravelMind UI mockup review
 
+Workflow update (2026-09-24): use [planning-workflow.md](../../planning-workflow.md) for the approved AI-guided journey. These images remain visual references; references 07 and 09 inform a coordinated Guide / Plan / Map workspace. No updated workspace image has been generated. The old manual-day setup and save-before-add interaction are superseded by the workflow, not required by the images.
+
 Desktop design references generated with the built-in image-generation tool. Implement every page responsively for mobile and tablet as well as desktop; see [the UI design guide](../../ui-design.md). These are visual concepts, not implemented features; place data, routes and profile information are illustrative. Landing and login establish the design direction. Registration password guidance is proposed UI copy, not an implemented authentication policy.
 
 For implementation guidance, screen-to-phase routing, and shared visual rules, see [the UI design guide](../../ui-design.md). For the dashboard, use the [original dashboard reference](../dashboard-reference.png) as the primary layout guide and mockup 04 for TravelMind styling. For My Trips, use the revised variant below.

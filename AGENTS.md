@@ -20,6 +20,8 @@ Before changing the project, read `docs/PROJECT.md`, inspect the codebase, and c
 
 ## Documentation routing
 
+- Product journey for trips, AI, and dashboard: `docs/planning-workflow.md`
+
 - Roadmap/status: `docs/phases.md`
 - Architecture: `docs/architecture.md`
 - Engineering/testing: `docs/engineering-rules.md`

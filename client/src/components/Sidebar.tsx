@@ -8,7 +8,7 @@ const navigationItems = [
   { label: 'Explore', icon: 'explore', path: '/explore' },
   { label: 'My Trips', icon: 'trips', path: '/trips' },
   { label: 'Saved Places', icon: 'saved', path: '/saved' },
-  { label: 'AI Guide', icon: 'guide' },
+  { label: 'AI Guide', icon: 'guide', path: '/ai-guide' },
 ] as const
 
 interface SidebarProps { open: boolean; onClose: () => void }
@@ -27,8 +27,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <ul className="space-y-1.5">
           {navigationItems.map((item) => (
             <li key={item.label}>
-              {'path' in item ? <Link to={item.path} onClick={onClose} aria-current={location.pathname === item.path ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${location.pathname === item.path ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-50'}`}><NavigationIcon name={item.icon} /><span>{item.label}</span></Link> :
-                <span className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-500" aria-label={`${item.label} coming later`}><NavigationIcon name={item.icon} /><span>{item.label}</span>{'count' in item && <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">Sample</span>}</span>}
+              <Link to={item.path} onClick={onClose} aria-current={location.pathname === item.path ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${location.pathname === item.path ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-50'}`}><NavigationIcon name={item.icon} /><span>{item.label}</span></Link>
             </li>
           ))}
         </ul>

@@ -1,5 +1,7 @@
 # TravelMind
 
+> Product direction update (2026-09-24): [planning-workflow.md](planning-workflow.md) defines the approved AI-guided journey and takes precedence over historical interaction descriptions below. The original brief is preserved; [PROJECT.md](PROJECT.md) and [phases.md](phases.md) track current implementation and remaining work.
+
 > This file preserves the complete canonical product brief. For day-to-day work, use the focused documents indexed by `docs/PROJECT.md`, including the roadmap, architecture, engineering, deployment, implemented API, and architectural decision records. Create database documentation when Supabase schema work is implemented. When a focused document and this historical brief disagree about current repository state, `docs/PROJECT.md` is authoritative.
 
 ## AI-Powered Intelligent Travel Planner & Virtual Travel Guide

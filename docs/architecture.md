@@ -32,6 +32,10 @@ Express is TravelMind's application backend. The browser uses Supabase only for 
 
 ## Business-logic boundary
 
+The [approved planning workflow](planning-workflow.md) makes AI Guide the main entry point without changing the Express/Supabase boundary. Implement its unbuilt behavior through the tasks in Phases 8–10. Backend discovery uses Geoapify POIs; Mapbox supplies maps, destination search, and route calculations. Favorites are optional; suggestion candidates must be verified without requiring favorite rows. Resolve destination timezones from an authoritative geographic source, never from model output.
+
+The existing-trip proposal design below must be extended for new-trip creation: a new-trip proposal has no existing trip revision, carries validated destination/dates/day/stop data, and records the created trip ID on application. Confirmation must create the trip and accepted itinerary atomically and return the same recorded result on retries. Define ownership, expiry, constraints, and migration tests before implementation; no new schema is implied by this document. Structured planning context and fixed commitments must be validated server-side, and trip mutations from both manual and AI actions must reuse shared business services.
+
 Manual UI operations and AI-requested operations must call the same backend services. For example, both a form action and an approved AI tool call should eventually invoke the same trip service method.
 
 The AI may interpret intent and request controlled tools. It must not:

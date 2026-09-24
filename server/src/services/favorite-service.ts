@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { getPlaceDetails } from './place-service'
+import { destinationBounds, type DestinationCenter } from './destination-service'
 
 const favoriteSchema = z.object({
   id: z.string().uuid(), user_id: z.string().uuid(), provider: z.literal('geoapify'),
@@ -19,10 +20,15 @@ function parseFavorite(data: unknown) {
   return parsed.data
 }
 
-export async function listFavorites(db: SupabaseClient, userId: string, page: number) {
+export async function listFavorites(db: SupabaseClient, userId: string, page: number, center?: DestinationCenter) {
   const from = (page - 1) * 50
-  const { data, error } = await db.from('favorites').select('*').eq('user_id', userId)
-    .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 50)
+  let query = db.from('favorites').select('*').eq('user_id', userId)
+  if (center) {
+    const bounds = destinationBounds(center)
+    query = query.gte('latitude', bounds.south).lte('latitude', bounds.north)
+    if (bounds.west >= -180 && bounds.east <= 180) query = query.gte('longitude', bounds.west).lte('longitude', bounds.east)
+  }
+  const { data, error } = await query.order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 50)
   if (error || !Array.isArray(data)) throw new FavoriteServiceError('UNAVAILABLE')
   return { favorites: data.slice(0, 50).map(parseFavorite), page, hasMore: data.length > 50 }
 }

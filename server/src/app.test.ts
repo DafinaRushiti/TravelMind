@@ -12,6 +12,21 @@ describe('GET /api/health', () => {
 })
 
 describe('API errors', () => {
+  it('requires authentication for AI chat', async () => {
+    const priorUrl = process.env.SUPABASE_URL
+    const priorKey = process.env.SUPABASE_PUBLISHABLE_KEY
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_PUBLISHABLE_KEY = 'test-key'
+    try {
+      const response = await request(app).post('/api/ai/chat').send({ message: 'Hello' })
+      expect(response.status).toBe(401)
+    } finally {
+      if (priorUrl === undefined) delete process.env.SUPABASE_URL
+      else process.env.SUPABASE_URL = priorUrl
+      if (priorKey === undefined) delete process.env.SUPABASE_PUBLISHABLE_KEY
+      else process.env.SUPABASE_PUBLISHABLE_KEY = priorKey
+    }
+  })
   it('returns a stable error envelope with a matching request ID', async () => {
     const response = await request(app).get('/api/missing')
     expect(response.status).toBe(404)

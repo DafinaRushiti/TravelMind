@@ -50,7 +50,10 @@ describe('trip details', () => {
   it('focuses a place backed itinerary stop from its card on the map', async () => {
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
     global.fetch = jest.fn().mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () =>
-      url.includes('/favorites') ? { favorites: [], hasMore: false } : {
+      url.includes('/favorites') ? { favorites: [], hasMore: false } : url.endsWith('/route') ? { route: {
+        distanceMeters: 1200, durationSeconds: 900, geometry: { type: 'LineString', coordinates: [[2.1527, 41.4145], [2.1744, 41.4036]] },
+        legs: [{ distanceMeters: 1200, durationSeconds: 900 }], stopIds: ['item-a', 'item-b'], provider: 'Mapbox',
+      } } : {
         trip: { id: 'trip-a', title: 'Barcelona', destination_name: 'Barcelona', destination_country: 'Spain', destination_timezone: 'Europe/Madrid', start_date: '2026-10-01', end_date: '2026-10-04', status: 'draft', revision: 2 },
         days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [
           { id: 'item-a', title: 'Park Guell', position: 0, start_time: null, duration_minutes: null, notes: null, place_provider: 'geoapify', place_address: 'Barcelona', place_latitude: 41.4145, place_longitude: 2.1527 },
@@ -60,6 +63,9 @@ describe('trip details', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
+    expect(await screen.findByText(/1.2 km · 15 min via Mapbox/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Maximum walking distance (km)'), { target: { value: '1' } })
+    expect(screen.getByText(/exceeds your 1 km walking limit by 0.2 km/)).toBeInTheDocument()
     const viewButtons = screen.getAllByRole('button', { name: 'View on map' })
     fireEvent.click(viewButtons[1])
     expect(await screen.findByTestId('trip-map-selection')).toHaveTextContent('item-b')
