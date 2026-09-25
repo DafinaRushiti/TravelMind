@@ -24,6 +24,15 @@ it('shows the exact server proposal and only saves on explicit confirmation', as
   expect(screen.getByRole('link', { name: 'Open your trip' })).toHaveAttribute('href', '/trips/00000000-0000-4000-8000-000000000002')
 })
 
+it('prepares automatic-mode review without applying the trip', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ proposal }) })
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NewTripConfirmation session={session} trip={trip} dayPlan={dayPlan} autoPrepare onSaved={jest.fn()} /></MemoryRouter></QueryClientProvider>)
+  expect(await screen.findByRole('button', { name: 'Confirm and create trip' })).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/apply'), expect.anything())
+})
+
 it('blocks confirmation of an expired snapshot and offers a status check', async () => {
   const expired = { ...proposal, expires_at: '2020-01-01T00:00:00Z' }
   const fetchMock = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/ai/new-trip/proposals')

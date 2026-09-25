@@ -1,13 +1,13 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 
-interface HeaderProps { onOpenMenu: () => void; menuOpen: boolean }
+interface HeaderProps { onOpenMenu: () => void; menuOpen: boolean; menuButtonRef?: RefObject<HTMLButtonElement>; compact?: boolean }
 
-export function Header({ onOpenMenu, menuOpen }: HeaderProps) {
+export function Header({ onOpenMenu, menuOpen, menuButtonRef, compact = false }: HeaderProps) {
   const navigate = useNavigate()
   const [signoutError, setSignoutError] = useState(false)
   async function signOut() {
@@ -17,9 +17,9 @@ export function Header({ onOpenMenu, menuOpen }: HeaderProps) {
     else navigate('/login', { replace: true })
   }
   return (
-    <header className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:gap-6 sm:px-7">
-      <Button type="button" variant="ghost" size="icon" onClick={onOpenMenu} aria-label="Open menu" aria-controls="app-sidebar" aria-expanded={menuOpen} className="shrink-0 text-slate-700 md:hidden"><span aria-hidden="true">☰</span></Button>
-      <label className="relative block min-w-0 w-full max-w-xl flex-1">
+    <header className={`flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:gap-6 sm:px-7 ${compact ? 'h-12' : 'h-20'}`}>
+      <Button ref={menuButtonRef} type="button" variant="ghost" size="icon" onClick={onOpenMenu} aria-label="Open menu" aria-controls="app-sidebar" aria-expanded={menuOpen} className="shrink-0 text-slate-700 md:hidden"><span aria-hidden="true">☰</span></Button>
+      <label className={`relative hidden min-w-0 w-full max-w-xl flex-1 ${compact ? '' : 'sm:block'}`}>
         <span className="sr-only">Search destinations, places, and activities</span>
         <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -29,12 +29,12 @@ export function Header({ onOpenMenu, menuOpen }: HeaderProps) {
       </label>
 
       <div className="ml-auto flex items-center gap-5">
-        <p className="hidden text-right text-xs leading-5 text-slate-500 xl:block">
+        <p className={`hidden text-right text-xs leading-5 text-slate-500 ${compact ? '' : 'xl:block'}`}>
           Good travels
           <span className="block font-semibold text-slate-700">make a happier you.</span>
         </p>
 
-        <button type="button" disabled title="Notifications arrive later" className="hidden size-10 place-items-center rounded-full text-slate-400 sm:grid" aria-label="Notifications">
+        <button type="button" disabled title="Notifications arrive later" className={`hidden size-10 place-items-center rounded-full text-slate-400 ${compact ? '' : 'sm:grid'}`} aria-label="Notifications">
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7M10 19h4" />
           </svg>

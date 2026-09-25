@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
 import { sendError } from './errors'
 
-export interface AuthContext { userId: string; db: SupabaseClient }
+export interface AuthContext { userId: string; email?: string; db: SupabaseClient }
 
 export async function requireAuth(request: Request, response: Response, next: NextFunction) {
   const url = process.env.SUPABASE_URL
@@ -31,7 +31,7 @@ export async function requireAuth(request: Request, response: Response, next: Ne
       sendError(response, 401, 'UNAUTHORIZED', 'Invalid or expired access token.')
       return
     }
-    response.locals.auth = { userId: claims.sub, db } satisfies AuthContext
+    response.locals.auth = { userId: claims.sub, email: typeof claims.email === 'string' ? claims.email : undefined, db } satisfies AuthContext
     next()
   } catch {
     sendError(response, 503, 'AUTH_UNAVAILABLE', 'Authentication could not be verified.')

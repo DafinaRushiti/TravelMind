@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { TripItem } from './itinerary-service'
+import { fetchAiProvider } from './ai-provider-request'
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 export const generatedItinerarySchema = z.object({
@@ -50,7 +51,7 @@ export async function generateItinerary(dayDate: string, destination: string, pr
   const prompt = JSON.stringify({ destination, dayDate, preferences, allowedPlaces: allowed, existingTimeBlocks: existingItems.filter(value => value.start_time && value.duration_minutes).map(value => ({ startTime: value.start_time?.slice(0, 5), durationMinutes: value.duration_minutes })) })
   let content: string
   try {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const response = await fetchAiProvider({
       method: 'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], max_completion_tokens: 800, temperature: 0.2, stream: false }),

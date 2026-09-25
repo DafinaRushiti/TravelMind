@@ -15,6 +15,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [confirmation, setConfirmation] = useState(false)
   const registering = mode === 'register'
 
+  function connectionFailure(cause: unknown) {
+    return cause instanceof Error && (cause.name === 'AuthRetryableFetchError' || /^(failed to fetch|network request failed|load failed|networkerror when attempting to fetch resource\.?|network error)$/i.test(cause.message))
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -33,12 +37,20 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         if (data.session) navigate('/', { replace: true })
         else setConfirmation(true)
       } else {
-        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        if (authError) throw authError
+        async function signInOnce() {
+          const { error: authError } = await supabase!.auth.signInWithPassword({ email: email.trim(), password })
+          if (authError) throw authError
+        }
+        try { await signInOnce() }
+        catch (cause) {
+          if (!connectionFailure(cause)) throw cause
+          await new Promise(resolve => window.setTimeout(resolve, 500))
+          await signInOnce()
+        }
         navigate('/', { replace: true })
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Authentication failed. Please try again.')
+      setError(connectionFailure(cause) ? 'Could not reach the sign-in service. Check your connection and try again. Your email and password are still here.' : cause instanceof Error ? cause.message : 'Authentication failed. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -51,7 +63,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <div className="absolute inset-0 bg-gradient-to-t from-[#062e36]/90 via-transparent to-transparent" />
         <div className="absolute bottom-12 left-12 max-w-md text-white">
           <p className="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-cyan-100">TravelMind</p>
-          <h1 className="text-4xl font-semibold leading-tight">Your next journey starts here.</h1>
+          <p className="text-4xl font-semibold leading-tight">Your next journey starts here.</p>
           <p className="mt-4 text-lg text-white/85">Dream, plan, and explore with a little more confidence.</p>
         </div>
       </aside>
@@ -59,7 +71,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Brand />
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
           <p className="mb-3 text-xs font-bold uppercase tracking-[.2em] text-teal-700">{registering ? 'Join TravelMind' : 'Welcome back'}</p>
-          <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{registering ? 'Create your account' : 'Sign in to your account'}</h2>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{registering ? 'Create your account' : 'Sign in to your account'}</h1>
           <p className="mt-3 text-slate-600">{registering ? 'Start planning memorable trips in one place.' : 'Continue planning your next adventure.'}</p>
           {confirmation ? (
             <div role="status" className="mt-8 rounded-xl border border-teal-200 bg-teal-50 p-5 text-teal-900">Check your email to confirm your account, then sign in. <Link className="font-semibold underline" to="/login">Go to sign in</Link></div>

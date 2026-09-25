@@ -17,6 +17,19 @@ describe('authentication forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(signInWithPassword).toHaveBeenCalledWith({ email: 'traveler@example.com', password: 'password123' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid login credentials')
+    expect(signInWithPassword).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a temporary sign-in connection failure once and keeps the form ready', async () => {
+    signInWithPassword.mockResolvedValue({ error: new Error('Failed to fetch') })
+    render(<MemoryRouter><AuthPage mode="login" /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'traveler@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the sign-in service')
+    expect(signInWithPassword).toHaveBeenCalledTimes(2)
+    expect(screen.getByLabelText('Email address')).toHaveValue('traveler@example.com')
+    expect(screen.getByLabelText('Password')).toHaveValue('password123')
   })
 
   it('explains email confirmation when sign-up has no session', async () => {

@@ -5,6 +5,8 @@ export type TripBriefValue = {
   start_date: string | null
   end_date: string | null
   selected_day: string | null
+  duration_days?: number | null
+  proposed_end_date?: string | null
   interests: string[]
   pace: 'relaxed' | 'balanced' | 'packed' | null
   commitments: { date: string | null; time: string | null; place_name: string }[]

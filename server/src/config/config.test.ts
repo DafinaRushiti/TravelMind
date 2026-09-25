@@ -14,5 +14,6 @@ describe('server startup configuration', () => {
     expect(() => readConfig({ ...valid, SUPABASE_PUBLISHABLE_KEY: '' })).toThrow('SUPABASE_PUBLISHABLE_KEY')
     expect(() => readConfig({ ...valid, PORT: '0' })).toThrow('PORT')
     expect(() => readConfig({ ...valid, SUPABASE_URL: 'not-a-url' })).toThrow('SUPABASE_URL')
+    expect(() => readConfig({ ...valid, CLIENT_URL: 'https://travelmind.example/path' })).toThrow('CLIENT_URL')
   })
 })

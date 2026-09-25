@@ -32,6 +32,8 @@
 
 ## Server and AI
 
+The local development server may set `NODE_ENV=development` and `AI_DEV_UNLIMITED_EMAIL` in ignored `server/.env` for one verified test account. This bypasses only the AI daily reservation count on a loopback client origin; one active request per account is still enforced in the local server process. Production and other accounts continue using the Supabase reservation RPC. Provider billing still applies.
+
 - Keep secrets and privileged operations on the server.
 - Keep AI orchestration separate from UI components.
 - Put Mapbox access behind reusable services.
@@ -47,6 +49,7 @@
 - Add or update focused tests whenever behavior changes.
 - Run relevant tests during development, then run `npm test` and `npm run build` before declaring a task complete.
 - The workspace Jest commands run serially by default. Parallel workers caused load-dependent UI test timeouts on the current development machine; use focused test paths during development and the root suite at milestone boundaries.
+- For the local mobile/desktop browser and accessibility checks, follow [the browser runbook](../e2e/README.md). Browser tests use disposable local Supabase users and keep private provider keys on the server.
 - After completing a task represented in `docs/phases.md`, change its checkbox to `[x]`.
 - Mark a phase complete only when every required item in that phase is complete and verified.
 

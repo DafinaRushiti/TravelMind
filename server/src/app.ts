@@ -12,11 +12,20 @@ import { aiRouter } from './routes/ai'
 import { aiItineraryRouter } from './routes/ai-itinerary'
 import { aiNewTripRouter } from './routes/ai-new-trip'
 import { aiDayRevisionRouter } from './routes/ai-day-revision'
+import { requestLog } from './middleware/request-log'
 
 export const app = express()
 
 app.use(requestId)
-app.use(cors({ exposedHeaders: ['X-Request-ID'] }))
+app.use(requestLog)
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, false)
+    const allowed = process.env.CLIENT_URL
+    callback(null, Boolean(allowed && origin === new URL(allowed).origin))
+  },
+  exposedHeaders: ['X-Request-ID'],
+}))
 app.use(express.json())
 
 app.get('/api/health', (_request, response) => {

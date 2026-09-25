@@ -5,13 +5,15 @@ import { sendError } from '../middleware/errors'
 import { aiConfigured } from '../services/ai-service'
 import { AiUsageError, finishAiUsage, reserveAiUsage } from '../services/ai-usage-service'
 import { DestinationProviderError } from '../services/destination-service'
-import { NewTripDayError, explainDayChange, generateNewTripDay, nearDestination, planningConstraintsSchema, validateNewTripDay } from '../services/new-trip-day-service'
+import { NewTripDayError, explainDayChange, fallbackNewTripDay, generateNewTripDay, nearDestination, planningConstraintsSchema, validateNewTripDay } from '../services/new-trip-day-service'
 import { getPlaceDetails, PlaceProviderError } from '../services/place-service'
 import { previewTrip } from '../services/trip-preview-service'
 import { applyNewTripProposal, createMultiDayTripProposal, createNewTripProposal, getNewTripProposal, NewTripProposalError } from '../services/new-trip-proposal-service'
 import { executeAiTool } from '../services/ai-tool-service'
 import { walkingRoute } from '../services/routing-service'
 import { reviewWalkingSchedule } from '../services/schedule-feasibility-service'
+import { AutomaticTripPlanError, selectAutomaticTripPlaces } from '../services/automatic-trip-planning-service'
+import { suggestTripPlaceReplacement, TripPlaceReplacementError } from '../services/trip-place-replacement-service'
 
 const baseBodySchema = z.object({
   destination_id: z.string().min(1).max(512), destination_name: z.string().min(1).max(200),
@@ -23,9 +25,78 @@ const baseBodySchema = z.object({
 const fixedStopBody = z.object({ place_id: z.string().min(1).max(512), start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), duration_minutes: z.number().int().min(15).max(240) }).strict()
 const dayPreviewBody = baseBodySchema.extend({ fixed_stops: z.array(fixedStopBody).max(4).optional() }).refine(value => new Set(value.place_ids).size === value.place_ids.length && (value.fixed_stops ?? []).every(item => value.place_ids.includes(item.place_id)) && new Set((value.fixed_stops ?? []).map(item => item.place_id)).size === (value.fixed_stops ?? []).length)
 const revisionBody = baseBodySchema.extend({ request: z.string().trim().min(3).max(1000), fixed_stops: z.array(fixedStopBody).max(4).optional(), items: z.array(z.object({ place_id: z.string().min(1).max(512), start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), duration_minutes: z.number().int().min(15).max(240) }).strict()).min(1).max(4) }).refine(value => value.items.length === value.place_ids.length && new Set(value.place_ids).size === value.place_ids.length && value.items.every(item => value.place_ids.includes(item.place_id)) && (value.fixed_stops ?? []).every(item => value.items.some(current => current.place_id === item.place_id && current.start_time === item.start_time && current.duration_minutes === item.duration_minutes)))
+const automaticSelectionBody = z.object({
+  destination_id: z.string().min(1).max(512), destination_name: z.string().min(1).max(200),
+  destination_country: z.string().max(120).nullable(), start_date: z.string(), end_date: z.string(),
+  interests: z.array(z.string().trim().min(1).max(60)).max(8), pace: z.enum(['relaxed', 'balanced', 'packed']).nullable(),
+}).strict()
+const replacementBody = z.object({
+  destination_id: z.string().min(1).max(512), destination_name: z.string().min(1).max(200),
+  destination_country: z.string().max(120).nullable(), start_date: z.string(), end_date: z.string(),
+  day_date: z.string(), place_ids: z.array(z.string().min(1).max(512)).min(1).max(4),
+  fixed_place_ids: z.array(z.string().min(1).max(512)).max(4), request: z.string().trim().min(3).max(1000),
+}).strict().refine(value => new Set(value.place_ids).size === value.place_ids.length && value.fixed_place_ids.every(id => value.place_ids.includes(id)))
 
 export const aiNewTripRouter = Router()
 aiNewTripRouter.use(requireAuth)
+
+aiNewTripRouter.post('/replace-place', async (request, response) => {
+  const parsed = replacementBody.safeParse(request.body)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_PLACE_REPLACEMENT', 'Choose a drafted day and ask for one place replacement.')
+  const auth = response.locals.auth as AuthContext
+  let reservationId: string
+  try { reservationId = await reserveAiUsage(auth.db, auth) }
+  catch (cause) {
+    if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
+    if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
+    return sendError(response, 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide usage checks are temporarily unavailable.')
+  }
+  const controller = new AbortController()
+  response.on('close', () => { if (!response.writableEnded) controller.abort() })
+  let result: Awaited<ReturnType<typeof suggestTripPlaceReplacement>> | undefined
+  let failure: unknown
+  try { result = await suggestTripPlaceReplacement(auth, parsed.data, controller.signal) }
+  catch (cause) { failure = cause }
+  try { await finishAiUsage(auth.db, reservationId, Boolean(result)) }
+  catch { console.error('AI usage finalization failed; reservation will expire.') }
+  if (!result) {
+    if (failure instanceof TripPlaceReplacementError && failure.code === 'FIXED_STOP') return sendError(response, 422, 'FIXED_STOP', 'This is a fixed stop. Change the commitment before replacing it.')
+    if (failure instanceof TripPlaceReplacementError && failure.code === 'NO_PLACES') return sendError(response, 422, 'NO_VERIFIED_PLACES', 'No verified replacement was found. Try another category.')
+    if (failure instanceof TripPlaceReplacementError && failure.code === 'INVALID_OUTPUT') return sendError(response, 502, 'AI_INVALID_OUTPUT', 'I could not identify a valid replacement. Name the stop and what you want instead.')
+    if (failure instanceof TripPlaceReplacementError && failure.code === 'INVALID_PLACE') return sendError(response, 400, 'PLACE_NOT_VERIFIED', 'The drafted places or day could not be verified.')
+    return sendError(response, 502, 'PLACE_REPLACEMENT_UNAVAILABLE', 'Place replacement is temporarily unavailable.')
+  }
+  response.json(result)
+})
+
+aiNewTripRouter.post('/select-places', async (request, response) => {
+  const parsed = automaticSelectionBody.safeParse(request.body)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_AUTOMATIC_PLAN', 'Trip details are invalid.')
+  const auth = response.locals.auth as AuthContext
+  let reservationId: string
+  try { reservationId = await reserveAiUsage(auth.db, auth) }
+  catch (cause) {
+    if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
+    if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
+    return sendError(response, 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide usage checks are temporarily unavailable.')
+  }
+  const controller = new AbortController()
+  response.on('close', () => { if (!response.writableEnded) controller.abort() })
+  let result: Awaited<ReturnType<typeof selectAutomaticTripPlaces>> | undefined
+  let failure: unknown
+  try { result = await selectAutomaticTripPlaces(auth, parsed.data, controller.signal) }
+  catch (cause) { failure = cause }
+  try { await finishAiUsage(auth.db, reservationId, Boolean(result)) }
+  catch { console.error('AI usage finalization failed; reservation will expire.') }
+  if (!result) {
+    if (failure instanceof AutomaticTripPlanError && failure.code === 'INVALID_INPUT') return sendError(response, 400, 'AUTOMATIC_PLAN_TOO_LONG', 'Plan at most 14 days automatically.')
+    if (failure instanceof AutomaticTripPlanError && failure.code === 'NO_PLACES') return sendError(response, 422, 'NO_VERIFIED_PLACES', 'No verified places were found for this destination.')
+    if (failure instanceof AutomaticTripPlanError && failure.code === 'INVALID_OUTPUT') return sendError(response, 502, 'AI_INVALID_OUTPUT', 'The AI place choices were invalid. Try again or choose places yourself.')
+    if (failure instanceof DestinationProviderError && failure.code === 'NOT_FOUND') return sendError(response, 400, 'DESTINATION_NOT_VERIFIED', 'Choose and verify the destination again.')
+    return sendError(response, 502, 'AUTOMATIC_PLAN_UNAVAILABLE', 'Automatic planning is temporarily unavailable.')
+  }
+  response.json(result)
+})
 
 const proposalBody = z.object({
   title: z.string().trim().min(1).max(160),
@@ -207,7 +278,7 @@ aiNewTripRouter.post('/day-preview', async (request, response) => {
   const fixedStops = (parsed.data.fixed_stops ?? []).map(item => ({ placeId: item.place_id, startTime: item.start_time, durationMinutes: item.duration_minutes }))
   if (fixedStops.length) { try { validateNewTripDay({ items: fixedStops }, candidates, undefined, true) } catch { return sendError(response, 400, 'INVALID_FIXED_COMMITMENT', 'Resolve fixed-plan places and times before planning.') } }
   let reservationId: string
-  try { reservationId = await reserveAiUsage(db) }
+  try { reservationId = await reserveAiUsage(db, response.locals.auth as AuthContext) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
@@ -217,8 +288,13 @@ aiNewTripRouter.post('/day-preview', async (request, response) => {
   response.on('close', () => { if (!response.writableEnded) controller.abort() })
   let items: Awaited<ReturnType<typeof generateNewTripDay>> | undefined
   let failure: unknown
+  let provisionalSchedule = false
   try { items = await generateNewTripDay(parsed.data.day_date, preview.destination.name, parsed.data.preferences, candidates, controller.signal, parsed.data.constraints, undefined, fixedStops) }
   catch (cause) { failure = cause }
+  if (!items && failure instanceof NewTripDayError && failure.code === 'INVALID_OUTPUT') {
+    try { items = fallbackNewTripDay(candidates, parsed.data.constraints, fixedStops); provisionalSchedule = true }
+    catch { /* Keep the original validation error when no safe schedule fits. */ }
+  }
   try { await finishAiUsage(db, reservationId, Boolean(items)) }
   catch { console.error('AI usage finalization failed; reservation will expire.') }
   if (!items) {
@@ -242,7 +318,7 @@ aiNewTripRouter.post('/day-preview', async (request, response) => {
   if (parsed.data.constraints?.maxLegMeters !== null && parsed.data.constraints?.maxLegMeters !== undefined && (!route || route.legs.some(leg => leg.distanceMeters > parsed.data.constraints!.maxLegMeters!)) && items.length > 1) return sendError(response, 422, 'PROXIMITY_LIMIT_UNVERIFIED', 'A walking leg is unavailable or exceeds your proximity limit.')
   const scheduleReview = reviewWalkingSchedule(items.map(item => ({ name: item.place.name, startTime: item.startTime, durationMinutes: item.durationMinutes })), route)
   if (scheduleReview.status === 'conflict') return sendError(response, 422, 'SCHEDULE_TRAVEL_CONFLICT', scheduleReview.conflicts.join(' '))
-  response.json({ preview: { destination: preview.destination, day_date: parsed.data.day_date, items: items.map(item => ({ place_id: item.placeId, name: item.place.name, address: item.place.address, latitude: item.place.latitude, longitude: item.place.longitude, start_time: item.startTime, duration_minutes: item.durationMinutes, duration_is_suggestion: true, is_fixed: fixedStops.some(fixed => fixed.placeId === item.placeId) })), route, route_unavailable: routeUnavailable, max_walking_km: parsed.data.constraints?.maxWalkingKm ?? null, max_leg_meters: parsed.data.constraints?.maxLegMeters ?? null, schedule_review: scheduleReview, saved: false } })
+  response.json({ preview: { destination: preview.destination, day_date: parsed.data.day_date, items: items.map(item => ({ place_id: item.placeId, name: item.place.name, address: item.place.address, latitude: item.place.latitude, longitude: item.place.longitude, start_time: item.startTime, duration_minutes: item.durationMinutes, duration_is_suggestion: true, is_fixed: fixedStops.some(fixed => fixed.placeId === item.placeId) })), route, route_unavailable: routeUnavailable, max_walking_km: parsed.data.constraints?.maxWalkingKm ?? null, max_leg_meters: parsed.data.constraints?.maxLegMeters ?? null, schedule_review: scheduleReview, provisional_schedule: provisionalSchedule, saved: false } })
 })
 
 aiNewTripRouter.post('/revise-day-preview', async (request, response) => {
@@ -272,7 +348,7 @@ aiNewTripRouter.post('/revise-day-preview', async (request, response) => {
   try { validateNewTripDay({ items: before.map(({ placeId, startTime, durationMinutes }) => ({ placeId, startTime, durationMinutes })) }, candidates) }
   catch { return sendError(response, 400, 'INVALID_DAY_REVISION', 'The current preview is invalid. Generate a new one.') }
   let reservationId: string
-  try { reservationId = await reserveAiUsage(auth.db) }
+  try { reservationId = await reserveAiUsage(auth.db, auth) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     return sendError(response, 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide usage checks are temporarily unavailable.')

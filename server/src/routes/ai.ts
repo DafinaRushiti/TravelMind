@@ -33,9 +33,10 @@ aiRouter.post('/planning-context', requireAuth, async (request, response) => {
     catch { return sendError(response, 400, 'INVALID_AI_REQUEST', 'Previous trip brief is invalid.') }
   }
   if (!aiConfigured()) return sendError(response, 503, 'AI_NOT_CONFIGURED', 'AI Guide is not configured yet.')
-  const { db } = response.locals.auth as AuthContext
+  const auth = response.locals.auth as AuthContext
+  const { db } = auth
   let reservationId: string
-  try { reservationId = await reserveAiUsage(db) }
+  try { reservationId = await reserveAiUsage(db, auth) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
@@ -55,7 +56,8 @@ aiRouter.post('/chat', requireAuth, async (request, response) => {
   const parsed = bodySchema.safeParse(request.body)
   if (!parsed.success) return sendError(response, 400, 'INVALID_AI_REQUEST', 'Message or conversation history is invalid.')
   if (!aiConfigured()) return sendError(response, 503, 'AI_NOT_CONFIGURED', 'AI Guide is not configured yet.')
-  const { db, userId } = response.locals.auth as AuthContext
+  const auth = response.locals.auth as AuthContext
+  const { db, userId } = auth
   let context: { destination?: string; tripSummary?: string } | undefined
   let changeContext: TripChangeContext | undefined
   if (parsed.data.destination_selection) {
@@ -95,7 +97,7 @@ aiRouter.post('/chat', requireAuth, async (request, response) => {
   }
 
   let reservationId: string
-  try { reservationId = await reserveAiUsage(db) }
+  try { reservationId = await reserveAiUsage(db, auth) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')

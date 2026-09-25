@@ -17,7 +17,7 @@ const destinationFields = {
 }
 const discoverSchema = z.object({
   name: z.literal('discover_destination_places'),
-  arguments: z.object({ ...destinationFields, category: z.enum(['sights', 'restaurants', 'cafes', 'parks']) }).strict(),
+  arguments: z.object({ ...destinationFields, category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']) }).strict(),
 }).strict()
 const routeSchema = z.object({
   name: z.literal('calculate_walking_route'),

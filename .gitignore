@@ -6,5 +6,6 @@ coverage/
 !.env.example
 *.log
 *.tsbuildinfo
+e2e/.artifacts/
 .DS_Store
 .vscode/

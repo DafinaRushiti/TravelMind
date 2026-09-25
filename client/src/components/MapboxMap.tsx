@@ -77,7 +77,10 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       button.style.color = 'white'
       button.setAttribute('aria-label', `Select ${place.name} on map`)
       button.addEventListener('click', () => onSelect(place.id))
-      return new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
+      const marker = new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
+      // Mapbox assigns role="img" to custom marker elements; retain button semantics.
+      button.setAttribute('role', 'button')
+      return marker
     })
     const selected = places.find(place => place.id === selectedId)
     if (selected) {

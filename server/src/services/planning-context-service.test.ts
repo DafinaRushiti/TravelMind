@@ -1,8 +1,37 @@
-import { extractPlanningContext, validatePlanningContext } from './planning-context-service'
+import { extractPlanningContext, invalidStatedDate, validatePlanningContext } from './planning-context-service'
 
 const valid = { destination: 'Paris', start_date: '2026-10-02', end_date: '2026-10-06', selected_day: '2026-10-03', interests: ['art'], pace: 'relaxed' as const, commitments: [{ date: '2026-10-03', time: '14:00', place_name: 'Louvre' }] }
 
 afterEach(() => { jest.restoreAllMocks(); delete process.env.OPENROUTER_API_KEY; delete process.env.OPENROUTER_MODEL })
+
+it.each(['September 25 to 31 2026', '31 September 2026', '2026-02-30', 'February 29 2026'])('asks about impossible input dates instead of silently correcting %s', async message => {
+  const fetchMock = jest.spyOn(global, 'fetch')
+  const result = await extractPlanningContext(message, valid)
+  expect(result.context.end_date).toBeNull()
+  expect(result.questions[0]).toMatch(/date/)
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('accepts real leap dates and proposes a five-day range for confirmation', async () => {
+  expect(invalidStatedDate('February 29 2028')).toBeNull()
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: '2026-09-25', end_date: null, selected_day: null, commitments: [] }) } }] }) } as Response)
+  const result = await extractPlanningContext('I arrive September 25 2026', { ...valid, start_date: null, end_date: null, selected_day: null, commitments: [], duration_days: 5 })
+  expect(result.context.proposed_end_date).toBe('2026-09-29')
+  expect(result.context.end_date).toBeNull()
+  const confirmed = await extractPlanningContext('yes', result.context)
+  expect(confirmed.context.end_date).toBe('2026-09-29')
+})
+
+it('clarifies a six-day range when the user previously requested five days', async () => {
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: '2026-09-25', end_date: '2026-09-30', selected_day: null, commitments: [] }) } }] }) } as Response)
+  const result = await extractPlanningContext('September 25 to 30 2026', { ...valid, duration_days: 5 })
+  expect(result.context.end_date).toBeNull()
+  expect(result.questions[0]).toContain('6 calendar days')
+})
 
 it('accepts stated facts and asks only for missing essentials', () => {
   expect(validatePlanningContext(valid).questions).toEqual([])

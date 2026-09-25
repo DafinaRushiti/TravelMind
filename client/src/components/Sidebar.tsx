@@ -2,6 +2,7 @@ import { Brand } from './Brand'
 import { NavigationIcon } from './NavigationIcon'
 import { Button } from '@/components/ui/button'
 import { Link, useLocation } from 'react-router-dom'
+import type { RefObject } from 'react'
 
 const navigationItems = [
   { label: 'Dashboard', icon: 'dashboard', path: '/' },
@@ -11,16 +12,16 @@ const navigationItems = [
   { label: 'AI Guide', icon: 'guide', path: '/ai-guide' },
 ] as const
 
-interface SidebarProps { open: boolean; onClose: () => void }
+interface SidebarProps { open: boolean; onClose: () => void; closeButtonRef?: RefObject<HTMLButtonElement> }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ open, onClose, closeButtonRef }: SidebarProps) {
   const location = useLocation()
   return (
-    <aside id="app-sidebar" className={`fixed inset-y-0 left-0 z-40 isolate flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-transform md:sticky md:top-0 md:bottom-auto md:z-auto md:h-screen md:self-start md:translate-x-0 md:visible md:shadow-none ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
+    <aside id="app-sidebar" aria-label="App navigation sidebar" className={`fixed inset-y-0 left-0 z-40 isolate flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-transform md:sticky md:top-0 md:bottom-auto md:z-auto md:h-screen md:self-start md:translate-x-0 md:visible md:shadow-none ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
       <img src="/images/sidebar-contours.svg" alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-12 z-0 w-full select-none" />
       <div className="relative z-10 flex h-20 items-center justify-between border-b border-slate-100 px-5">
         <Brand />
-        <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close menu" className="text-slate-600 md:hidden">×</Button>
+        <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close menu" className="text-slate-600 md:hidden">×</Button>
       </div>
 
       <nav className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6" aria-label="Primary navigation">

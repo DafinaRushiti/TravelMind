@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AuthContext } from '../middleware/auth'
 import { aiToolDefinitions, executeAiTool } from './ai-tool-service'
+import { fetchAiProvider } from './ai-provider-request'
 
 const completionSchema = z.object({ choices: z.array(z.object({ message: z.object({ role: z.literal('assistant'), content: z.string().min(1).max(12000) }) })).min(1) })
 const historySchema = z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(1000) }).strict()).max(6)
@@ -27,7 +28,7 @@ export async function askAiGuide(message: string, context?: { destination?: stri
     request.data.context?.tripSummary ? `Current trip summary: ${request.data.context.tripSummary}` : '',
   ].filter(Boolean).join('\n')
   try {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const response = await fetchAiProvider({
       method: 'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...request.data.history, { role: 'user', content: request.data.message }], max_completion_tokens: 500, temperature: 0.4, stream: false }),
@@ -74,7 +75,7 @@ export async function askAiGuideWithDiscovery(
   const deadline = AbortSignal.timeout(20000)
   const combinedSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
   async function complete(body: Record<string, unknown>) {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const response = await fetchAiProvider({
       method: 'POST', signal: combinedSignal,
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages, max_completion_tokens: 500, temperature: 0.4, stream: false, ...body }),
@@ -98,7 +99,7 @@ export async function askAiGuideWithDiscovery(
     catch { throw new AiProviderError('UNAVAILABLE') }
     const args = z.object({
       destination_id: z.string(), destination_name: z.string(), destination_country: z.string().nullable(),
-      start_date: z.string(), end_date: z.string(), category: z.enum(['sights', 'restaurants', 'cafes', 'parks']),
+      start_date: z.string(), end_date: z.string(), category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
     }).strict().safeParse(argumentsValue)
     if (!args.success || Object.entries(selection).some(([field, value]) => args.data[field as keyof VerifiedChatDestination] !== value)) throw new AiProviderError('UNAVAILABLE')
     const result = await executeAiTool(auth, { name: 'discover_destination_places', arguments: args.data })
@@ -138,7 +139,7 @@ export async function askAiGuideWithProposal(
     tool_choice: 'auto', parallel_tool_calls: false, max_completion_tokens: 500, temperature: 0.3, stream: false,
   }
   try {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const response = await fetchAiProvider({
       method: 'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

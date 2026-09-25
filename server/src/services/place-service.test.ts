@@ -33,6 +33,14 @@ describe('Geoapify place search', () => {
     await expect(searchPlaces(2, 41, 'sights')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
   })
 
+  it('queries the provider mall category for a shopping request', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response)
+    await searchPlaces(9.19, 45.46, 'shopping')
+    const url = fetchMock.mock.calls[0][0] as URL
+    expect(url.searchParams.get('categories')).toBe('commercial.shopping_mall')
+  })
+
   it('accepts only a matching named Geoapify details feature for saving', async () => {
     process.env.GEOAPIFY_API_KEY = 'test-key'
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: {

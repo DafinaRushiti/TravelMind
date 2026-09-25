@@ -52,7 +52,7 @@ aiItineraryRouter.post('/proposals', async (request, response) => {
   if (candidates.length === 0) return sendError(response, 422, 'NO_SAVED_PLACES', `No saved places near ${itinerary.trip.destination_name} are available for this day. Explore places there or add one directly to your trip.`)
 
   let reservationId: string
-  try { reservationId = await reserveAiUsage(db) }
+  try { reservationId = await reserveAiUsage(db, response.locals.auth as AuthContext) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')

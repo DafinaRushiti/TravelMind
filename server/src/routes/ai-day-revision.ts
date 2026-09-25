@@ -53,7 +53,7 @@ aiDayRevisionRouter.post('/proposals', async (request, response) => {
   const candidates = day.items.map(item => ({ id: item.id, name: item.title, address: item.place_address, latitude: item.place_latitude!, longitude: item.place_longitude!, category: item.place_category }))
   if (parsed.data.constraints?.foodStop && !candidates.some(item => /catering|restaurant|cafe|food|dining/i.test(item.category ?? ''))) return sendError(response, 422, 'FOOD_STOP_UNAVAILABLE', 'Choose a restaurant or cafe stop before requiring food in this plan.')
   let reservationId: string
-  try { reservationId = await reserveAiUsage(db) }
+  try { reservationId = await reserveAiUsage(db, response.locals.auth as AuthContext) }
   catch (cause) {
     if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')

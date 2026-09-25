@@ -24,5 +24,5 @@ it('shows verified candidates and keeps inclusion in an unsaved preview', async 
   fireEvent.click(screen.getByRole('button', { name: 'Include in preview' }))
   expect(onInclude).toHaveBeenCalledWith(places[3])
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/places/discover', expect.objectContaining({ method: 'POST', body: JSON.stringify({ destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-02-28', category: 'sights' }) })))
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(fetchMock.mock.calls.filter(([url]: [string]) => url.endsWith('/api/places/discover'))).toHaveLength(1)
 })

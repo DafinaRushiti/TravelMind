@@ -5,6 +5,6 @@ import { fileURLToPath, URL } from 'node:url'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, allowedHosts: ['host.docker.internal'] },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 })

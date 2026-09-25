@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
 import { PlaceProviderError, searchPlaces } from '../services/place-service'
-import { getPlaceImage } from '../services/place-image-service'
+import { getPexelsPlaceImage } from '../services/pexels-place-image-service'
 import { DestinationProviderError, resolveDestinationCenter } from '../services/destination-service'
 import { AiToolError, executeAiTool } from '../services/ai-tool-service'
 import { getTrip, TripServiceError } from '../services/trip-service'
@@ -12,9 +12,9 @@ import { nearDestination } from '../services/new-trip-day-service'
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),
   lat: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-90).max(90)),
-  category: z.enum(['sights', 'restaurants', 'cafes', 'parks']),
+  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
 }).strict()
-const tripSearchQuery = z.object({ category: z.enum(['sights', 'restaurants', 'cafes', 'parks']) }).strict()
+const tripSearchQuery = z.object({ category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']) }).strict()
 
 export const placesRouter = Router()
 placesRouter.get('/trip/:tripId', requireAuth, async (request, response) => {
@@ -40,7 +40,7 @@ const discoverySchema = z.object({
   destination_country: z.string().max(120).nullable(),
   start_date: z.string().min(10).max(10),
   end_date: z.string().min(10).max(10),
-  category: z.enum(['sights', 'restaurants', 'cafes', 'parks']),
+  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
 }).strict()
 
 placesRouter.post('/discover', requireAuth, async (request, response) => {
@@ -62,7 +62,7 @@ placesRouter.post('/discover', requireAuth, async (request, response) => {
 placesRouter.get('/:id/image', requireAuth, async (request, response) => {
   const parsed = z.string().min(1).max(512).safeParse(request.params.id)
   if (!parsed.success) return sendError(response, 400, 'INVALID_PLACE_ID', 'Place ID is invalid.')
-  try { response.json({ image: await getPlaceImage(parsed.data) }) }
+  try { response.json({ image: await getPexelsPlaceImage(parsed.data) }) }
   catch (cause) {
     if (cause instanceof PlaceProviderError && cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'PLACES_NOT_CONFIGURED', 'Place images are not configured.')
     sendError(response, 502, 'PLACE_IMAGE_UNAVAILABLE', 'Place image is temporarily unavailable.')

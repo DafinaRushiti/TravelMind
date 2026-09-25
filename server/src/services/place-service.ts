@@ -9,7 +9,7 @@ const responseSchema = z.object({ features: z.array(z.object({ properties: prope
 
 export const placeCategories = {
   sights: 'tourism.sights', restaurants: 'catering.restaurant',
-  cafes: 'catering.cafe', parks: 'leisure.park',
+  cafes: 'catering.cafe', parks: 'leisure.park', shopping: 'commercial.shopping_mall',
 } as const
 export type PlaceCategory = keyof typeof placeCategories
 

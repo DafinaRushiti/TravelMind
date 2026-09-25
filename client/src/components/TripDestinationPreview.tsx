@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { authenticatedRequest } from '../services/authenticated-api'
@@ -7,12 +7,20 @@ import { Button } from './ui/button'
 type City = { id: string; name: string; country: string | null; latitude: number; longitude: number; provider: 'Mapbox' }
 export type VerifiedTripPreview = { destination: City & { timezone: string }; days: { date: string; day_number: number }[]; saved: false }
 
-export function TripDestinationPreview({ session, name, start, end, onVerified }: { session: Session; name: string | null; start: string | null; end: string | null; onVerified?: (preview: VerifiedTripPreview | null) => void }) {
+export function TripDestinationPreview({ session, name, start, end, onVerified, automatic = false }: { session: Session; name: string | null; start: string | null; end: string | null; onVerified?: (preview: VerifiedTripPreview | null) => void; automatic?: boolean }) {
   const [cities, setCities] = useState<City[]>([])
   const [preview, setPreview] = useState<VerifiedTripPreview | null>(null)
+  const [chosenCity, setChosenCity] = useState<City | null>(null)
+  const searched = useRef(false)
+  const verificationStarted = useRef(false)
   const search = useMutation({
     mutationFn: () => authenticatedRequest<{ destinations: City[] }>(session, `/api/destinations/search?q=${encodeURIComponent(name ?? '')}`),
-    onSuccess: result => { setCities(result.destinations); setPreview(null); onVerified?.(null) },
+    onSuccess: result => {
+      setCities(result.destinations ?? []); setPreview(null); onVerified?.(null)
+      const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+      const matches = (result.destinations ?? []).filter(city => normalize(city.name) === normalize(name ?? '') || normalize(`${city.name}, ${city.country}`) === normalize(name ?? ''))
+      if (automatic && matches.length === 1) setChosenCity(matches[0])
+    },
   })
   const verify = useMutation({
     mutationFn: (city: City) => authenticatedRequest<VerifiedTripPreview>(session, '/api/destinations/trip-preview', {
@@ -21,6 +29,25 @@ export function TripDestinationPreview({ session, name, start, end, onVerified }
     onSuccess: result => { setPreview(result); setCities([]); onVerified?.(result) },
   })
   const ready = Boolean(name && name.trim().length >= 3 && start && end && end >= start)
+  useEffect(() => {
+    if (!automatic || searched.current || !name || name.trim().length < 3) return
+    searched.current = true
+    search.mutate()
+  }, [automatic, name, search.mutate])
+  useEffect(() => {
+    if (!automatic || !ready || !chosenCity || verificationStarted.current) return
+    verificationStarted.current = true
+    verify.mutate(chosenCity)
+  }, [automatic, ready, chosenCity, verify.mutate])
+  if (automatic) return <section className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700" aria-label="Destination and days preview">
+    {search.isPending && <p role="status">I'm finding {name}.</p>}
+    {verify.isPending && <p role="status">I'm checking your destination and trip dates.</p>}
+    {preview ? <p>Destination checked: <strong>{preview.destination.name}{preview.destination.country ? `, ${preview.destination.country}` : ''}</strong>. {preview.days.length} days, {start} to {end}.</p>
+      : chosenCity ? <p>I found <strong>{chosenCity.name}{chosenCity.country ? `, ${chosenCity.country}` : ''}</strong>. {!ready && 'Tell me your dates to continue.'}</p>
+        : cities.length > 0 ? <div><p className="font-medium">Which destination did you mean?</p><div className="mt-2 flex flex-wrap gap-2">{cities.slice(0, 3).map(city => <Button key={city.id} type="button" size="sm" variant="outline" onClick={() => setChosenCity(city)}>{city.name}{city.country ? `, ${city.country}` : ''}</Button>)}</div></div> : null}
+    {search.isSuccess && !cities.length && !preview && <p>I couldn't match that destination. Tell me the city and country.</p>}
+    {(search.isError || verify.isError) && <div role="alert"><p>{search.error?.message ?? verify.error?.message}</p><Button type="button" variant="outline" size="sm" onClick={() => chosenCity && ready ? verify.mutate(chosenCity) : search.mutate()}>Retry destination lookup</Button></div>}
+  </section>
   return <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Destination and days preview">
     <h4 className="font-bold text-slate-900">Verify destination and dates</h4>
     <p className="mt-1 text-sm text-slate-600">Choose the correct city. We’ll find its local timezone and lay out every day before you save a trip.</p>

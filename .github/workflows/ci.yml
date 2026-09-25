@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Start isolated Supabase and replay migrations
+        run: npx supabase start
+      - name: Run real RLS tests against local database
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(npx supabase status --output json)"
+          export LOCAL_SUPABASE_URL="$(jq -r '.API_URL' <<< "$status")"
+          export LOCAL_SUPABASE_ANON_KEY="$(jq -r '.ANON_KEY' <<< "$status")"
+          export LOCAL_SUPABASE_SERVICE_ROLE_KEY="$(jq -r '.SERVICE_ROLE_KEY' <<< "$status")"
+          npm run test:db -w server

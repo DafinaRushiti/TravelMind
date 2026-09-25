@@ -9,6 +9,24 @@ describe('GET /api/health', () => {
     expect(response.body).toEqual({ status: 'ok' })
     expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/)
   })
+
+  it('allows only the configured browser origin and preflight authorization header', async () => {
+    const prior = process.env.CLIENT_URL
+    process.env.CLIENT_URL = 'https://travelmind.example'
+    try {
+      const allowed = await request(app).options('/api/health')
+        .set('Origin', 'https://travelmind.example')
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization')
+      expect(allowed.headers['access-control-allow-origin']).toBe('https://travelmind.example')
+      expect(allowed.headers['access-control-allow-headers']).toContain('authorization')
+      const denied = await request(app).get('/api/health').set('Origin', 'https://other.example')
+      expect(denied.headers['access-control-allow-origin']).toBeUndefined()
+    } finally {
+      if (prior === undefined) delete process.env.CLIENT_URL
+      else process.env.CLIENT_URL = prior
+    }
+  })
 })
 
 describe('API errors', () => {

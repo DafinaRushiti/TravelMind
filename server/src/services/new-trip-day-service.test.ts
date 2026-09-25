@@ -1,9 +1,29 @@
-import { explainDayChange, nearDestination, validateNewTripDay, type PlanningConstraints } from './new-trip-day-service'
+import { explainDayChange, fallbackNewTripDay, generateNewTripDay, nearDestination, validateNewTripDay, type PlanningConstraints } from './new-trip-day-service'
+import * as provider from './ai-provider-request'
 
 const places = [
   { id: 'geo-1', name: 'Museum', address: null, latitude: 41.39, longitude: 2.17 },
   { id: 'geo-2', name: 'Park', address: null, latitude: 41.4, longitude: 2.18 },
 ]
+
+it('repairs invalid scheduling output once and maps short references to verified places', async () => {
+  const previousKey = process.env.OPENROUTER_API_KEY
+  const previousModel = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  const request = jest.spyOn(provider, 'fetchAiProvider')
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: '{"items":[]}' } }] }) } as Response)
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ items: [{ placeId: 'p1', startTime: '09:00', durationMinutes: 60 }, { placeId: 'p2', startTime: '11:00', durationMinutes: 60 }] }) } }] }) } as Response)
+  try {
+    const result = await generateNewTripDay('2028-10-02', 'Barcelona', 'Art', places)
+    expect(result.map(item => item.placeId)).toEqual(['geo-1', 'geo-2'])
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    request.mockRestore()
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = previousKey
+    if (previousModel === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = previousModel
+  }
+})
 
 it('accepts only the exact selected real place IDs in nonoverlapping order', () => {
   expect(validateNewTripDay({ items: [
@@ -46,4 +66,14 @@ it('preserves the exact time and duration of user-reported fixed stops', () => {
   expect(validateNewTripDay({ items: [{ placeId: 'geo-1', startTime: '10:00', durationMinutes: 90 }] }, places, undefined, true, fixed)).toHaveLength(1)
   expect(() => validateNewTripDay({ items: [{ placeId: 'geo-1', startTime: '10:30', durationMinutes: 90 }] }, places, undefined, true, fixed)).toThrow()
   expect(() => validateNewTripDay({ items: [{ placeId: 'geo-2', startTime: '10:00', durationMinutes: 90 }] }, places, undefined, true, fixed)).toThrow()
+})
+
+it('recovers from invalid AI timing with a reviewable schedule for verified places', () => {
+  const constraints: PlanningConstraints = { pace: 'balanced', startTime: '08:00', endTime: '20:00', foodStop: false, maxWalkingKm: null, maxLegMeters: null }
+  const result = fallbackNewTripDay(places, constraints)
+  expect(result.map(item => item.placeId)).toEqual(['geo-1', 'geo-2'])
+  expect(result[0].startTime).toBe('08:00')
+  expect(result[1].startTime).toBe('11:00')
+  expect(() => fallbackNewTripDay(places, { ...constraints, endTime: '09:00' })).toThrow()
+  expect(() => fallbackNewTripDay(places, constraints, [{ placeId: 'geo-1', startTime: '09:00', durationMinutes: 60 }])).toThrow()
 })

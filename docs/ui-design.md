@@ -2,9 +2,21 @@
 
 Use the [mockup index](references/ui-mockups/README.md) when implementing or changing a screen. It links to the ten desktop mockups. They establish the visual language; every page must also work on mobile and tablet. The latest My Trips design is `06-my-trips-v2.png`. For the dashboard, the [original dashboard reference](references/dashboard-reference.png) is the primary guide to composition and visual hierarchy; [mockup 04](references/ui-mockups/04-dashboard.png) guides the TravelMind branding and simplified demo content.
 
+## Selected redesign direction
+
+The reviewed unified-workspace concept supersedes the old mockups for page structure. See [planning-workflow.md](planning-workflow.md#approved-redesign-one-trip-workspace) for the feature-preservation inventory and acceptance criteria. Keep the existing teal/navy identity, pale backgrounds, readable typography, and responsive controls.
+
+Use Home, My Trips, Explore (with Saved), Settings, and one trip workspace. Guide / Plan / Map are coordinated views of the same trip. Planning and journey mode reuse that workspace; the place guide and audio stay in the conversation. Implement real next-action states rather than copying illustrative mockup labels, arrival claims, photographs, distances, or sources. The surrounding navigation remains unchanged until its replacement behavior is verified.
+
+For the first slice, move new-trip choices and exact confirmation into Guide, keep the editable itinerary in Plan, and preserve Map selection. The implemented planning layout uses a bounded conversation with its composer at the bottom; desktop shows Guide beside Plan or Map, while smaller screens switch among the three views without losing the draft. Multi-day editing shows one day at a time. Active journey and Listen controls must wait for their implementation tasks.
+
+Guide presents the trip brief as ordinary question/answer bubbles. Destination lookup runs automatically and shows choices only when needed. Keep manual brief and place management inside collapsed controls; show a readable itinerary first in Plan. Final confirmation remains an explicit action after review.
+
 ## Screen routing
 
-The approved [AI-guided workflow](planning-workflow.md) governs interaction and page responsibilities. Existing mockups retain visual authority for branding, hierarchy, colors, and spacing; they do not require the old save-first/manual-day flow. Combine references 07 and 09 for the connected Guide / Plan / Map workspace; a revised workspace mockup has not yet been generated. Keep the map large enough to inspect the selected day's route. Use contextual forms/dialogs for occasional edits rather than permanently displaying every date, move, and remove control. On mobile, Guide / Plan / Map tabs must preserve trip/day selection and preview state.
+The workspace shell uses the available viewport height, with a compact header and internally scrolling conversation/Plan content. Keep the message field visible on initial load at mobile, tablet, and desktop widths; secondary conversation controls can expand on demand. Verify actual browser geometry, not only component tests, before accepting layout changes.
+
+The approved [AI-guided workflow](planning-workflow.md) governs interaction and page responsibilities. Earlier mockups remain references for branding, colors, and spacing; they do not require the old save-first/manual-day flow. Combine references 07 and 09 for the connected Guide / Plan / Map workspace; the reviewed unified-workspace concept is the selected structural direction. Keep the map large enough to inspect the selected day's route. Use contextual forms/dialogs for occasional edits rather than permanently displaying every date, move, and remove control. On mobile, Guide / Plan / Map tabs must preserve trip/day selection and preview state.
 
 Creation should resolve the destination and timezone, show dates as days, and lead into planning. Place cards offer Include in preview or Add to trip plus a separate Save for later action. New-trip and change previews need explicit confirmation with clear saved/error states. Dashboard content must eventually follow the real-trip selection rules in the workflow; completing the Phase 2 sample UI did not implement that integration.
 

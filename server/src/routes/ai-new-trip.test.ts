@@ -8,6 +8,7 @@ import * as dayService from '../services/new-trip-day-service'
 import * as routingService from '../services/routing-service'
 import * as toolService from '../services/ai-tool-service'
 import * as proposalService from '../services/new-trip-proposal-service'
+import * as automaticService from '../services/automatic-trip-planning-service'
 import { aiNewTripRouter } from './ai-new-trip'
 
 jest.mock('../middleware/auth', () => ({ requireAuth: (_request: express.Request, response: express.Response, next: express.NextFunction) => { response.locals.auth = { db: {}, userId: 'user-a' }; next() } }))
@@ -17,6 +18,18 @@ app.use('/api/ai/new-trip', aiNewTripRouter)
 const body = { destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-03-01', day_date: '2028-02-28', place_ids: ['geo-1'], preferences: '' }
 
 afterEach(() => jest.restoreAllMocks())
+
+it('returns only an unsaved automatic place selection after authenticated usage checks', async () => {
+  jest.spyOn(usageService, 'reserveAiUsage').mockResolvedValue('00000000-0000-4000-8000-000000000001')
+  jest.spyOn(usageService, 'finishAiUsage').mockResolvedValue()
+  const select = jest.spyOn(automaticService, 'selectAutomaticTripPlaces').mockResolvedValue({ days: [{ date: '2028-02-28', place_ids: ['geo-1'] }], places: [{ id: 'geo-1', name: 'Mall', latitude: 41.4, longitude: 2.17, category: 'commercial.shopping_mall', address: 'Barcelona', provider: 'Geoapify', attribution: 'Geoapify' }] })
+  const input = { destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-03-01', interests: ['malls'], pace: 'relaxed' }
+  const response = await request(app).post('/api/ai/new-trip/select-places').send(input)
+  expect(response.status).toBe(200)
+  expect(response.body.days).toEqual([{ date: '2028-02-28', place_ids: ['geo-1'] }])
+  expect(select).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-a' }), input, expect.any(AbortSignal))
+  expect((await request(app).post('/api/ai/new-trip/select-places').send({ ...input, user_id: 'other-user' })).status).toBe(400)
+})
 
 it('builds an unsaved preview only from re-verified destination places', async () => {
   jest.spyOn(aiService, 'aiConfigured').mockReturnValue(true)

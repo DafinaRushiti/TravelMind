@@ -8,9 +8,10 @@ import { tripRequest, type Trip } from '../services/trips'
 import { authenticatedRequest } from '../services/authenticated-api'
 import type { MapPlace, MapRoute } from '../components/MapboxMap'
 import { TripPlaceFinder } from '../components/TripPlaceFinder'
+import { PlacePhoto } from '../components/PlacePhoto'
 
 const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
-interface TripItem { id: string; title: string; position: number; start_time: string | null; duration_minutes: number | null; notes: string | null; is_fixed: boolean; place_provider: string | null; place_address: string | null; place_latitude: number | null; place_longitude: number | null }
+interface TripItem { id: string; title: string; position: number; start_time: string | null; duration_minutes: number | null; notes: string | null; is_fixed: boolean; place_provider: string | null; external_place_id: string | null; place_address: string | null; place_latitude: number | null; place_longitude: number | null }
 interface TripDay { id: string; date: string; day_number: number; items: TripItem[] }
 interface Itinerary { trip: Trip; days: TripDay[] }
 interface SavedPlace { id: string; external_place_id: string; name: string }
@@ -93,9 +94,10 @@ export function TripDetailsPage({ session }: { session: Session }) {
     enabled: Boolean(tripId && day && routeStops.length >= 2),
     retry: false,
   })
-  const mappedItems = data?.days.flatMap(value => value.items.filter(item => typeof item.place_latitude === 'number' && typeof item.place_longitude === 'number')) ?? []
+  const mappedItems = day?.items.filter(item => typeof item.place_latitude === 'number' && typeof item.place_longitude === 'number') ?? []
   const mapPlaces: MapPlace[] = mappedItems.map(item => ({ id: item.id, name: item.title, latitude: item.place_latitude!, longitude: item.place_longitude! }))
   const mapItem = mapPlaces.find(value => value.id === selectedMapItem) ?? mapPlaces[0]
+  const selectedPhotoPlace = mappedItems.find(item => item.id === mapItem?.id && item.place_provider === 'geoapify' && item.external_place_id)
   const favorites = useQuery({
     queryKey: ['favorites', session.user.id, favoritePage],
     queryFn: () => authenticatedRequest<{ favorites: SavedPlace[]; hasMore: boolean }>(session, `/api/favorites?page=${favoritePage}`),
@@ -130,7 +132,7 @@ export function TripDetailsPage({ session }: { session: Session }) {
             </div>}
           </>}
         </section>
-        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">Trip at a glance</h2><p className="mt-3 text-sm text-slate-600">{data.days.length} planned {data.days.length === 1 ? 'day' : 'days'} · {data.days.reduce((count, value) => count + value.items.length, 0)} activities</p>{mapItem ? <div id="trip-map" className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapItem.longitude, mapItem.latitude]} places={mapPlaces} selectedId={mapItem.id} onSelect={setSelectedMapItem} onCenterChange={() => undefined} route={walking.data?.route?.geometry} /></Suspense></div>{routeStops.length >= 2 && (walking.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Calculating walking route…</p> : walking.isError ? <p role="alert" className="p-3 text-sm text-red-700">Walking route unavailable. <Button variant="outline" size="sm" onClick={() => void walking.refetch()}>Try again</Button></p> : walking.data?.route ? <p className="p-3 text-sm font-medium text-teal-900">Day {day?.day_number} walking route: {(walking.data.route.distanceMeters / 1000).toFixed(1)} km · {Math.round(walking.data.route.durationSeconds / 60)} min via Mapbox</p> : null)}<WalkingLimit route={walking.data?.route} /><p className="p-3 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify · Mapbox</p></div> : <p className="mt-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Add a saved place to see your stops on a map. Travel times are not estimated.</p>}</aside>
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">Trip at a glance</h2><p className="mt-3 text-sm text-slate-600">{data.days.length} planned {data.days.length === 1 ? 'day' : 'days'} · {data.days.reduce((count, value) => count + value.items.length, 0)} activities</p>{mapItem ? <div id="trip-map" className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="h-72"><Suspense fallback={<p role="status" className="p-4">Loading map…</p>}><MapboxMap center={[mapItem.longitude, mapItem.latitude]} places={mapPlaces} selectedId={mapItem.id} onSelect={setSelectedMapItem} onCenterChange={() => undefined} route={walking.data?.route?.geometry} /></Suspense></div>{routeStops.length >= 2 && (walking.isPending ? <p role="status" className="p-3 text-sm text-slate-600">Calculating walking route…</p> : walking.isError ? <p role="alert" className="p-3 text-sm text-red-700">Walking route unavailable. <Button variant="outline" size="sm" onClick={() => void walking.refetch()}>Try again</Button></p> : walking.data?.route ? <p className="p-3 text-sm font-medium text-teal-900">Day {day?.day_number} walking route: {(walking.data.route.distanceMeters / 1000).toFixed(1)} km · {Math.round(walking.data.route.durationSeconds / 60)} min via Mapbox</p> : null)}<WalkingLimit route={walking.data?.route} />{selectedPhotoPlace?.external_place_id && <div className="border-t border-slate-200 p-3"><PlacePhoto session={session} placeId={selectedPhotoPlace.external_place_id} name={selectedPhotoPlace.title} className="h-36 rounded-lg" /><p className="mt-2 text-sm font-semibold text-slate-900">{selectedPhotoPlace.title}</p></div>}<p className="p-3 text-xs text-slate-500">© OpenStreetMap contributors · Geoapify · Mapbox</p></div> : <p className="mt-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Add a saved place to see your stops on a map. Travel times are not estimated.</p>}</aside>
       </div>
     </>}
   </div>

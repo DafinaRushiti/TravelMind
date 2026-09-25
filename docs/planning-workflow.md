@@ -2,6 +2,41 @@
 
 Approved product direction, 2026-09-24. This document defines the target user journey; implementation status lives in [phases.md](phases.md). It supersedes the manual-first journey in earlier mockups and the historical brief. It does not declare new API contracts or database tables implemented.
 
+## Approved redesign: one trip workspace
+
+The user selected the unified workspace direction on 2026-09-25. Deliver it incrementally using existing services, proposal confirmation, and manual editing. The redesign does not delete trips, favorites, routes, fixed commitments, or recovery behavior.
+
+| Existing capability | Target location and preservation rule |
+| --- | --- |
+| Dashboard selection and trip switching | Home: resume the relevant owned trip; retain destination-local selection rules |
+| AI Guide, trip brief, discovery, proposals | Trip workspace / Guide: conversational choices, exact review, explicit confirmation |
+| Trip details and manual itinerary editing | Same workspace / Plan: preserve add, edit, move, reorder, remove, fixed stops, and AI-independent editing |
+| Place markers and walking routes | Same workspace / Map: retain selected trip/day/place and real route data |
+| My Trips and manual trip creation | My Trips: library and manual fallback, opening the same workspace |
+| Explore and Saved Places | Explore / Saved tabs: preserve search, filters, attribution, saving, removal, and direct Add to trip |
+| Profile and preferences | Settings: retain account and preference controls |
+
+Home, My Trips, Explore, and Settings are the target main navigation. Landing and authentication remain public entry screens. Existing URLs remain available during migration; do not remove a route before its behavior is available in the replacement.
+
+Planning and active journey are states of one workspace with Guide / Plan / Map views, not independent AI or place-guide pages. Start Journey will open the selected day's route and progress. Arrival requires explicit confirmation before the guide claims the user is at a stop. Visited / Skip / Next stop and resumption require persisted, owner-scoped journey state; these are not implemented yet. A sourced place explanation and Listen control belong inside Guide. GPS, turn-by-turn navigation, collaboration, and bookings are not implied.
+
+Acceptance criteria for the redesign:
+
+- Offer two Guide planning styles. **Choose with me** asks for missing destination and exact dates, then offers two or three compact verified place cards at a time. **Plan for me** asks for the same required details and drafts days using verified places without requiring map browsing. Both share the same Guide / Plan / Map draft and exact confirmation.
+- Treat the automatic style as an agent workflow: the model may request only allowlisted planning tools; Express validates and executes them through existing destination, place, schedule, and route services. A model response alone never writes a trip. Conversational corrections should revise the shared draft, and saving requires an exact reviewed proposal.
+
+- Dates, preferences, verified place choices, and confirmation are available within the conversation flow. Manual correction remains available.
+- Derive the next action from actual state: describe, verify destination, choose places, plan days, review, confirm; later start journey, confirm arrival, and continue.
+- Explain recommendations only from available preferences, verified place metadata, and calculated routes. Do not invent a reason, source, opening hour, or distance.
+- Guide, Plan, and Map share a single draft/selection. Switching views must preserve selections, unsent input, and pending exact review; existing refresh limitations still apply.
+- Verify both new-user planning and existing-trip manual actions before retiring old UI. Keep loading, failure, quota, stale/expired review, and uncertain-save recovery usable.
+
+Current two-mode slice: Guide renders user replies on the right and assistant prompts on the left. Choose with me pages verified places in compact groups of three. Guide stays beside the selected Plan or Map on desktop and becomes one of three switchable views on smaller screens; its composer remains at the bottom of the bounded conversation. The Plan view holds detailed brief and one-day-at-a-time itinerary editing, while Map shows the selected route. Plan for me asks for destination, exact dates, and preferences; after the city is verified, the backend lets the model select only IDs returned by allowlisted Geoapify discovery, and existing AI day previews schedule those choices. The selected day can be revised through the existing validated preview endpoint. The exact proposal is prepared automatically, but explicit confirmation remains required before creating the trip. Fixed plans, adding a new candidate by chat, and automatic handling of every conversational follow-up remain under P12-T11.
+
+Conversational correction: destination search starts from the brief automatically; a unique exact match is verified when dates are available, while ambiguous matches offer up to three choices. Guide shows ordinary question/answer bubbles and compact destination status. Manual brief and place-management controls are collapsed, leaving the itinerary visible. Impossible dates require clarification, and arrival plus stated duration proposes a range for explicit acceptance before planning. Selection and scheduling each allow one bounded repair of invalid model output using short verified references. Day-number/date requests can target a drafted day for revision. A “replace” or “swap” request in Revise day plan can replace one flexible stop on that drafted day using a verified candidate and a new validated schedule; fixed-stop replacement, automatic fixed commitments, and cross-day target resolution remain P12-T11 work.
+
+Implemented planning flow: Send in new-trip planning mode extracts or updates the brief. Once a city is verified and no brief question remains, the composer switches to place questions through the existing chat/discovery endpoint. Update trip details switches it back to brief correction; changed dates or destination invalidate the earlier verified preview and require verification again. Brief interests and pace initialize the day planner, and changing them clears earlier day drafts. The Revise day plan mode sends natural-language changes to the existing validated preview endpoint, retaining the selected constraints and verified place IDs. Changes appear in Guide and update the shared unsaved plan; exact confirmation remains separate. Place cards explain a match only when Geoapify category data supports the selected interest, otherwise they state verified destination and category. The schedule shows selected pace, time window, and the Mapbox route only when calculated. General-question mode preserves ordinary chat. Plan retains the detailed itinerary editor and Map retains the selected day route. Active journey, saved-trip workspace consolidation, navigation changes, and audio remain separate delivery work.
+
 ## Primary journey
 
 1. **Describe the trip in AI Guide.** Accept destination, dates, interests, pace, and fixed commitments in natural language. Ask only for missing or ambiguous information that affects the plan, including an unspecified year or unclear destination. Show extracted details for correction.
@@ -43,6 +78,6 @@ The first complete journey is: describe one destination and date range, select v
 
 Acceptance scenarios must include a new user with zero saved places, correction of extracted dates, a fixed commitment that survives regeneration, conflicting travel times, AI/provider failure with manual recovery, an expired/stale proposal, double confirmation, cross-user denial, and destination-local dashboard rollover. Verify the complete journey on mobile and desktop with a configured live provider as well as focused automated tests.
 
-Current gap: the existing-trip saved-place proposal generator still requires favorites, although manual direct addition does not. AI Guide supports verified place discovery, editable multi-day previews, resolved user-reported fixed stops, Mapbox walking checks, and atomic confirmation. The multi-day and fixed-stop migrations are deployed to hosted TravelMind; focused local tests pass. Opening hours and bookings cannot be verified from this flow. Final live browser journey, responsive review, and dashboard resumption remain P10-T5. The dashboard selects an owned trip by destination-local date and shows real stops, map, route, switcher, and Guide link.
+The existing-trip saved-place proposal generator still requires favorites, although manual direct addition does not. AI Guide supports verified place discovery, editable multi-day previews, resolved user-reported fixed stops, Mapbox walking checks, and atomic confirmation. If AI returns an invalid day plan, the user can build an editable manual day draft from selected verified places; final review re-verifies the places, schedule, route, and walking limits before saving. The multi-day and fixed-stop migrations are deployed to hosted TravelMind. The complete new-trip browser journey passed at mobile and desktop widths with local Supabase and live providers on 2026-09-25, including this AI-failure recovery path. Opening hours and bookings remain unverified. The dashboard selects an owned trip by destination-local date and shows real stops, map, route, switcher, and Guide link.
 
 The unsaved Guide brief can now be corrected and followed by a verified city/timezone and inclusive-day preview. These Guide-preview days are not yet persisted. As a manual fallback, My Trips now verifies the selected city and creates the trip and all inclusive days together on confirmation; its new-trip form no longer requires typed timezone or individually added days. The original trip endpoint and existing-trip edit form remain available for compatibility.
