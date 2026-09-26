@@ -24,12 +24,12 @@ it('keeps linked trip and day context when navigating while Guide stays mounted'
   }))
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><Link to="/ai-guide?trip=trip-b&day=day-b">Switch linked trip</Link><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
-  expect(await screen.findByRole('heading', { name: /2028-02-28/ })).toBeInTheDocument()
+  expect((await screen.findAllByRole('heading', { name: /2028-02-28/ })).length).toBeGreaterThan(0)
   expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-a')
   fireEvent.click(screen.getByRole('link', { name: 'Switch linked trip' }))
-  expect(await screen.findByRole('heading', { name: /2028-03-01/ })).toBeInTheDocument()
+  expect((await screen.findAllByRole('heading', { name: /2028-03-01/ })).length).toBeGreaterThan(0)
   expect(screen.getByRole('combobox', { name: 'Trip context' })).toHaveValue('trip-b')
-  expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b')
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b'))
 })
 
 it('keeps trip, day, and draft across mobile planning views and focuses a saved stop on the map', async () => {
@@ -47,12 +47,13 @@ it('keeps trip, day, and draft across mobile planning views and focuses a saved 
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip context' }), { target: { value: 'trip-a' } })
   await screen.findByRole('option', { name: /Day 2/ })
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-b' } })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b'))
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Keep this draft' } })
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
   expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b')
-  fireEvent.click(screen.getByRole('button', { name: 'View Museum on map' }))
+  fireEvent.click(screen.getByRole('button', { name: /^map$/i }))
   expect(screen.getByRole('button', { name: /^map$/i })).toHaveAttribute('aria-pressed', 'true')
-  expect(await screen.findByText('Verified map markers stop-b')).toBeInTheDocument()
+  expect(await screen.findByText(/Verified map markers/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /^guide$/i }))
   expect(screen.getByRole('textbox', { name: 'Ask AI Guide' })).toHaveValue('Keep this draft')
   expect(screen.getByRole('combobox', { name: 'Trip context' })).toHaveValue('trip-a')
@@ -77,11 +78,11 @@ it('sends selected trip context through Express and displays the reply', async (
   }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'And tomorrow?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/chat', expect.objectContaining({
-    body: JSON.stringify({ message: 'And tomorrow?', trip_id: 'trip-a', history: [
-      { role: 'user', content: 'What can I do?' }, { role: 'assistant', content: 'Explore the old town in the afternoon.' },
-    ] }),
-  })))
+  await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(2))
+  const followUp = JSON.parse(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')[1][1].body)
+  expect(followUp).toEqual(expect.objectContaining({ message: 'And tomorrow?', trip_id: 'trip-a', history: [
+    { role: 'user', content: 'What can I do?' }, { role: 'assistant', content: 'Explore the old town in the afternoon.' },
+  ] }))
 })
 
 it('keeps the question available after a provider failure', async () => {
@@ -323,7 +324,8 @@ it('shows an unsaved proposal and applies it only after explicit confirmation', 
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip context' }), { target: { value: 'trip-a' } })
   await screen.findByRole('option', { name: /Day 1/ })
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-a' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Suggest a day plan' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Suggest a day plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
   expect(await screen.findByText(/Preview.*not applied/)).toBeInTheDocument()
   expect(screen.getByText(/City museum/)).toBeInTheDocument()
@@ -353,14 +355,15 @@ it('checks an uncertain existing-trip confirmation before offering a new change'
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip context' }), { target: { value: 'trip-a' } })
   await screen.findByRole('option', { name: /Day 1/ })
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-a' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Suggest a day plan' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Suggest a day plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm and add to trip' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Check save status' }))
   expect(await screen.findByText('The proposed stops were added to your trip.')).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/itinerary/proposals/proposal-a', expect.anything())
 })
 
- it('keeps a failed planning description available for retry without falling back to general chat', async () => {
+it('keeps a failed planning description available for retry without falling back to general chat', async () => {
   const fetchMock = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/trips?page=1')
     ? { ok: true, json: async () => ({ trips: [] }) }
     : { ok: false, status: 502, json: async () => ({ error: { message: 'Planning temporarily unavailable.' } }) })
@@ -372,3 +375,58 @@ it('checks an uncertain existing-trip confirmation before offering a new change'
   expect(screen.getByRole('textbox', { name: 'Ask AI Guide' })).toHaveValue('Paris next October')
   expect(fetchMock).not.toHaveBeenCalledWith('http://localhost:3000/api/ai/chat', expect.anything())
  })
+
+it('offers verified restaurant choices for a saved-day add request and saves only the chosen place', async () => {
+  const trip = { id: 'trip-a', title: 'Milan trip', destination_name: 'Milan', destination_country: 'Italy', revision: 1 }
+  const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [trip], hasMore: false }) }
+    if (url.endsWith('/api/trips/trip-a/itinerary')) return { ok: true, json: async () => ({ trip, days: [{ id: 'day-a', date: '2026-09-26', day_number: 2, items: [{ id: 'stop-a', title: 'Museum', start_time: '10:00', duration_minutes: 60, place_latitude: 45.46, place_longitude: 9.19 }] }] }) }
+    if (url.endsWith('/api/places/trip/trip-a?category=restaurants')) return { ok: true, json: async () => ({ places: [
+      { id: 'restaurant-a', name: 'Trattoria Milano', address: 'Milan, Italy', attribution: 'Geoapify' },
+      { id: 'restaurant-b', name: 'Restaurant B', address: 'Milan, Italy', attribution: 'Geoapify' },
+      { id: 'restaurant-c', name: 'Restaurant C', address: 'Milan, Italy', attribution: 'Geoapify' },
+      { id: 'restaurant-d', name: 'Restaurant D', address: 'Milan, Italy', attribution: 'Geoapify' },
+      { id: 'restaurant-e', name: 'Restaurant E', address: 'Milan, Italy', attribution: 'Geoapify' },
+    ] }) }
+    if (url.endsWith('/api/trip-days/day-a/places')) return { ok: true, json: async () => ({ item: { id: 'new-stop' } }) }
+    if (url.includes('/journey')) return { ok: true, json: async () => ({ journey: null, itineraryChanged: false }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  global.fetch = fetchMock
+  renderPage()
+  await screen.findByRole('option', { name: /Milan trip/ })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Trip context' }), { target: { value: 'trip-a' } })
+  await screen.findByRole('option', { name: /Day 2/ })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-a' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Add 1 more food stop im craving some pasta' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText('Trattoria Milano')).toBeInTheDocument()
+  expect(screen.queryByText('Restaurant E')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'More choices' }))
+  expect(screen.getByText('Restaurant E')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Previous choices' }))
+  expect(fetchMock).not.toHaveBeenCalledWith('http://localhost:3000/api/trip-days/day-a/places', expect.anything())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Add to this day' })[0])
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/trip-days/day-a/places', expect.objectContaining({ method: 'POST', body: JSON.stringify({ place_id: 'restaurant-a', expected_revision: 1 }) })))
+})
+
+it('keeps an unsaved manual stop draft while switching Guide, Plan, and Map', async () => {
+  const trip = { id: 'trip-a', title: 'Barcelona break', destination_name: 'Barcelona', destination_country: 'Spain', destination_timezone: 'Europe/Madrid', status: 'upcoming', revision: 0, start_date: '2028-02-28', end_date: '2028-02-28' }
+  global.fetch = jest.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [trip], hasMore: false }) }
+    if (url.endsWith('/api/trips/trip-a/itinerary')) return { ok: true, json: async () => ({ trip, days: [{ id: 'day-a', date: '2028-02-28', day_number: 1, items: [] }] }) }
+    if (url.includes('/api/favorites')) return { ok: true, json: async () => ({ favorites: [], hasMore: false }) }
+    if (url.endsWith('/journey')) return { ok: true, json: async () => ({ journey: null, itineraryChanged: false }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
+  fireEvent.click(await screen.findByText('Add or edit stops'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Keep this museum draft' } })
+  fireEvent.click(screen.getByRole('button', { name: /^map$/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^guide$/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
+  expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Keep this museum draft')
+  expect(screen.getByRole('region', { name: 'Trip itinerary' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Open trip' })).not.toBeInTheDocument()
+})

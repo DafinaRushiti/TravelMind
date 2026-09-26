@@ -28,3 +28,11 @@ it('shows a pending exact revision and saves only after confirmation', async () 
   await waitFor(() => expect(applied).toHaveBeenCalledTimes(1))
   expect(api).toHaveBeenCalledWith(session, `/api/ai/day-revision/proposals/${proposalId}/apply`, { method: 'POST' })
 })
+
+it('prepares a change requested in chat without requiring the separate form', async () => {
+  api.mockResolvedValue({ proposal: { id: proposalId, trip_id: tripId, day_id: dayId, status: 'pending', expires_at: '2099-01-01T00:00:00Z', items: [{ item_id: 'item-1', name: 'Museum', start_time: '14:00', duration_minutes: 60 }], route: null } })
+  render(<QueryClientProvider client={new QueryClient()}><SavedDayRevision session={session} tripId={tripId} dayId={dayId} chatRequest="Move the museum later" onApplied={jest.fn()} /></QueryClientProvider>)
+  expect(await screen.findByText('14:00 · Museum · 60 min')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Saved day change request' })).not.toBeInTheDocument()
+  expect(JSON.parse(api.mock.calls[0][2].body)).toMatchObject({ request: 'Move the museum later', constraints: { pace: 'full' } })
+})

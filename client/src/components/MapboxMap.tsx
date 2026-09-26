@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { mapboxToken } from '../lib/mapbox-config'
@@ -6,14 +7,17 @@ import { mapboxToken } from '../lib/mapbox-config'
 export interface MapPlace { id: string; name: string; longitude: number; latitude: number }
 export interface MapRoute { type: 'LineString'; coordinates: [number, number][] }
 
-export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, route = null, visible = true }: {
+export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, route = null, visible = true, renderSelectedPlace }: {
   center: [number, number]; places: MapPlace[]; selectedId: string | null;
   onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void; route?: MapRoute | null; visible?: boolean;
+  renderSelectedPlace?: (place: MapPlace) => ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markerRefs = useRef<mapboxgl.Marker[]>([])
   const popupRef = useRef<mapboxgl.Popup | null>(null)
+  const [popupContent] = useState(() => document.createElement('div'))
+  const selectedPlace = places.find(place => place.id === selectedId)
 
   useEffect(() => {
     if (!mapboxToken || !containerRef.current) return
@@ -41,6 +45,9 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
     map.on('load', draw)
     if (map.isStyleLoaded()) draw()
     return () => {
+      // The map's owning effect destroys it first during unmount/StrictMode replay.
+      // Route changes on a live map still remove the previous overlay.
+      if (mapRef.current !== map) return
       map.off('load', draw)
       if (map.getLayer('travelmind-walking-route')) map.removeLayer('travelmind-walking-route')
       if (map.getSource('travelmind-walking-route')) map.removeSource('travelmind-walking-route')
@@ -76,7 +83,7 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       button.textContent = '●'
       button.style.color = 'white'
       button.setAttribute('aria-label', `Select ${place.name} on map`)
-      button.addEventListener('click', () => onSelect(place.id))
+      button.addEventListener('click', event => { event.stopPropagation(); onSelect(place.id) })
       const marker = new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
       // Mapbox assigns role="img" to custom marker elements; retain button semantics.
       button.setAttribute('role', 'button')
@@ -84,15 +91,15 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
     })
     const selected = places.find(place => place.id === selectedId)
     if (selected) {
-      const content = document.createElement('div')
+      const content = renderSelectedPlace ? popupContent : document.createElement('div')
       content.className = 'font-semibold text-slate-900'
-      content.textContent = selected.name
-      popupRef.current = new mapboxgl.Popup({ offset: 24 }).setLngLat([selected.longitude, selected.latitude]).setDOMContent(content).addTo(map)
+      if (!renderSelectedPlace) content.textContent = selected.name
+      popupRef.current = new mapboxgl.Popup({ offset: 24, closeOnClick: false, maxWidth: '240px' }).setLngLat([selected.longitude, selected.latitude]).setDOMContent(content).addTo(map)
       if (!route) map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
     }
     return () => { popupRef.current?.remove(); popupRef.current = null; markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = [] }
   }, [places, selectedId, onSelect, route])
 
   if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">Map setup pending: add a public Mapbox token to client/.env and restart Vite.</div>
-  return <div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />
+  return <><div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />{selectedPlace && renderSelectedPlace && createPortal(renderSelectedPlace(selectedPlace), popupContent)}</>
 }

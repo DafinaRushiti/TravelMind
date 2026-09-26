@@ -13,6 +13,7 @@ import { aiItineraryRouter } from './routes/ai-itinerary'
 import { aiNewTripRouter } from './routes/ai-new-trip'
 import { aiDayRevisionRouter } from './routes/ai-day-revision'
 import { requestLog } from './middleware/request-log'
+import { journeyRouter } from './routes/journey'
 
 export const app = express()
 
@@ -36,6 +37,7 @@ app.use('/api/profile', profilesRouter)
 app.use('/api/trips', tripsRouter)
 app.use('/api', itineraryRouter)
 app.use('/api', routingRouter)
+app.use('/api', journeyRouter)
 app.use('/api/places', placesRouter)
 app.use('/api/destinations', destinationsRouter)
 app.use('/api/favorites', favoritesRouter)

@@ -7,7 +7,7 @@ export const dayRevisionOperationSchema = z.object({
 }).strict()
 const proposalSchema = z.object({
   id: z.string().uuid(), user_id: z.string().uuid(), trip_id: z.string().uuid(), day_id: z.string().uuid(),
-  base_revision: z.number().int().nonnegative(), operations: z.array(dayRevisionOperationSchema).min(1).max(4),
+  base_revision: z.number().int().nonnegative(), operations: z.array(dayRevisionOperationSchema).min(1).max(5),
   status: z.enum(['pending', 'applied']), created_at: z.string(), expires_at: z.string(),
   applied_at: z.string().nullable(), applied_revision: z.number().int().nonnegative().nullable(),
 })

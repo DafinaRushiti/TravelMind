@@ -25,19 +25,18 @@ describe('App shell', () => {
     await screen.findByRole('navigation', { name: /primary navigation/i })
 
     expect(screen.getByRole('navigation', { name: /primary navigation/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
+    expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
     expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'My Trips' })).toHaveAttribute('href', '/trips')
-    expect(screen.getByRole('link', { name: 'Saved Places' })).toHaveAttribute('href', '/saved')
-    expect(screen.getByRole('link', { name: 'AI Guide' })).toHaveAttribute('href', '/ai-guide')
-    expect(screen.getByLabelText('Settings coming later')).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'Plan with AI' })).toHaveAttribute('href', '/ai-guide')
+    expect(within(screen.getByRole('navigation', { name: /primary navigation/i })).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
   })
 
   it('renders a real-trip empty state without sample Barcelona data', async () => {
     renderApp()
     await screen.findByText('No upcoming trip yet')
 
-    expect(screen.getByRole('searchbox', { name: /search destinations/i })).toBeDisabled()
+    expect(screen.queryByRole('searchbox', { name: /search destinations/i })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Where to next?' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide')
     expect(screen.queryByText(/sample trip/i)).not.toBeInTheDocument()

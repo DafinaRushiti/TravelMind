@@ -1,3 +1,4 @@
+import { MapPlaceCard } from '../components/MapPlaceCard'
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
@@ -7,18 +8,22 @@ import { listAllTrips, tripRequest, type Trip } from '../services/trips'
 import { chooseDashboardTrip, destinationDate, tripPresentation } from '../services/dashboard-selection'
 import { mapboxToken } from '../lib/mapbox-config'
 import type { MapPlace, MapRoute } from '../components/MapboxMap'
+import { PlacePhoto } from '../components/PlacePhoto'
 
 const MapboxMap = lazy(() => import('../components/MapboxMap').then(module => ({ default: module.MapboxMap })))
-interface Stop { id: string; title: string; start_time: string | null; duration_minutes: number | null; place_latitude: number | null; place_longitude: number | null; place_address: string | null }
+interface Stop { external_place_id?: string | null; id: string; title: string; start_time: string | null; duration_minutes: number | null; place_latitude: number | null; place_longitude: number | null; place_address: string | null }
 interface Day { id: string; date: string; day_number: number; items: Stop[] }
 interface Itinerary { trip: Trip; days: Day[] }
 interface Route { distanceMeters: number; durationSeconds: number; geometry: MapRoute }
+interface FavoritePreview { id: string; external_place_id: string; name: string; address: string | null }
 
 export function Dashboard({ session }: { session: Session }) {
   const [selectedId, setSelectedId] = useState('')
   const [selectedMapId, setSelectedMapId] = useState<string | null>(null)
   const now = new Date()
   const trips = useQuery({ queryKey: ['trips', session.user.id, 'all'], queryFn: () => listAllTrips(session), retry: false })
+  const favorites = useQuery({ queryKey: ['favorites', session.user.id, 1, ''], queryFn: () => authenticatedRequest<{ favorites: FavoritePreview[] }>(session, '/api/favorites?page=1'), retry: false })
+  const favoritePreview = favorites.data?.favorites ?? []
   const trip = trips.data?.find(value => value.id === selectedId) ?? chooseDashboardTrip(trips.data ?? [], now)
   const phase = trip ? tripPresentation(trip, now) : null
   const itinerary = useQuery({
@@ -38,45 +43,45 @@ export function Dashboard({ session }: { session: Session }) {
   const guideLink = trip ? `/ai-guide?trip=${trip.id}${day ? `&day=${day.id}` : ''}` : '/ai-guide'
   const detailLink = trip ? `/trips/${trip.id}${day ? `?day=${day.id}` : ''}` : '/trips'
 
-  return <div className="mx-auto max-w-[1500px] space-y-5" aria-labelledby="dashboard-heading">
-    <section className="rounded-3xl border border-sky-100 bg-gradient-to-r from-sky-100 via-cyan-50 to-white p-6 sm:p-8">
-      <div className="flex flex-wrap items-start justify-between gap-5">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800">{phase === 'today' ? 'Your trip today' : phase === 'upcoming' ? 'Coming up' : trip ? 'Continue planning' : 'Your travel workspace'}</span>
-          <h1 id="dashboard-heading" className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-5xl">{trip ? trip.destination_name : 'Where to next?'}</h1>
-          <p className="mt-2 text-slate-700">{trip ? `${trip.title} · ${trip.start_date} – ${trip.end_date} · ${trip.destination_country ?? trip.destination_timezone}` : 'Describe a trip to AI Guide, or create one in My Trips.'}</p>
-        </div>
-        {trip && <label className="text-sm font-semibold text-slate-800">Switch trip
-          <select aria-label="Switch trip" className="mt-2 block min-h-11 min-w-44 rounded-lg border border-slate-300 bg-white px-3" value={trip.id} onChange={event => { setSelectedId(event.target.value); setSelectedMapId(null) }}>
-            {trips.data?.map(value => <option key={value.id} value={value.id}>{value.title} · {value.destination_name}</option>)}
-          </select>
-        </label>}
-      </div>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Link to={guideLink} className="inline-flex min-h-11 items-center rounded-lg bg-[#075b60] px-4 font-semibold text-white hover:bg-[#074a4f]">{trip ? 'Continue planning' : 'Plan with AI Guide'}</Link>
-        <Link to={detailLink} className="inline-flex min-h-11 items-center rounded-lg border border-teal-700 bg-white px-4 font-semibold text-teal-900 hover:bg-teal-50">{trip ? 'View trip' : 'My Trips'}</Link>
-      </div>
+  return <div className="mx-auto max-w-7xl space-y-7 pb-4" aria-labelledby="dashboard-heading">
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-800">Your travel companion</p><h1 id="dashboard-heading" className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Welcome back</h1><p className="mt-2 text-sm text-slate-600 sm:text-base">New places, deeper stories. Where will you go next?</p></div>
+      <Link to="/trips" className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 hover:underline">All your trips <span aria-hidden="true" className="ml-2">&rarr;</span></Link>
+    </header>
+
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <section className="relative min-w-0 overflow-hidden rounded-3xl border border-teal-100 bg-gradient-to-br from-sky-100 via-teal-50 to-white p-5 sm:p-7" aria-label="Featured trip">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full border-[30px] border-white/40" />
+        {trips.isPending ? <p role="status" className="relative py-14 text-slate-600">Loading your trips...</p> : trips.isError ? <div role="alert" className="relative py-10"><h2 className="text-xl font-bold">Your trips could not load</h2><button type="button" className="mt-3 min-h-11 font-semibold text-teal-800 underline" onClick={() => void trips.refetch()}>Try again</button></div> : <div className="relative">
+          <div className="flex flex-wrap items-center justify-between gap-3"><span className="rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-teal-900">{phase === 'today' ? 'Your trip today' : phase === 'upcoming' ? 'Coming up' : trip ? 'Continue your plans' : 'A new adventure'}</span>{trip && <span className="text-sm text-slate-600">{trip.destination_country ?? trip.destination_timezone}</span>}</div>
+          <h2 className="mt-6 break-words text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{trip?.destination_name ?? 'Where to next?'}</h2>
+          <p className="mt-2 text-sm text-slate-600">{trip ? `${trip.title} · ${trip.start_date} – ${trip.end_date}` : 'Describe the trip you have in mind. Your guide will help with the details.'}</p>
+          <div className="mt-6 flex flex-wrap gap-3"><Link to={guideLink} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#075b60] px-5 text-sm font-semibold text-white hover:bg-[#074a4f]">{trip ? 'Continue planning' : 'Plan with AI Guide'}<span aria-hidden="true" className="ml-3">&rarr;</span></Link>{trip && day?.items.length ? <Link to={`${guideLink}&journey=start`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-teal-200 bg-white/80 px-4 text-sm font-semibold text-teal-900 hover:bg-white">Start Journey</Link> : null}<Link to={detailLink} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-teal-200 bg-white/80 px-4 text-sm font-semibold text-teal-900 hover:bg-white">{trip ? 'View trip' : 'My Trips'}</Link></div>
+          {trip && <label className="mt-6 block max-w-full border-t border-teal-200/60 pt-4 text-xs font-semibold text-slate-600">Switch trip<select aria-label="Switch trip" className="mt-2 block h-11 w-full min-w-0 rounded-lg border border-teal-200 bg-white/80 px-3 text-sm font-normal text-slate-800" value={trip.id} onChange={event => { setSelectedId(event.target.value); setSelectedMapId(null) }}>{trips.data?.map(value => <option key={value.id} value={value.id}>{value.title} · {value.destination_name}</option>)}</select></label>}
+        </div>}
+      </section>
+      <section className="flex min-w-0 flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="new-trip-heading">
+        <div><span aria-hidden="true" className="hidden size-12 place-items-center rounded-2xl bg-teal-50 text-2xl text-teal-800 sm:grid">+</span><h2 id="new-trip-heading" className="text-xl sm:mt-5 font-bold text-slate-950">Your next trip starts with an idea</h2><p className="mt-3 hidden text-sm leading-6 text-slate-600 sm:block">Tell your AI guide where you want to go. Choose places together or let it build a plan for you.</p></div>
+        <div className="mt-6"><Link to="/ai-guide" className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-teal-700 px-4 text-sm font-semibold text-teal-900 hover:bg-teal-50">Plan a new trip <span aria-hidden="true" className="ml-3">&rarr;</span></Link><p className="mt-3 text-center text-xs text-slate-500">Review your itinerary before saving.</p></div>
+      </section>
+    </div>
+
+    {!trips.isPending && !trips.isError && !trip && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-slate-950">No upcoming trip yet</h2><p className="mt-2 text-sm text-slate-600">Plan one with AI Guide, or use My Trips to create it manually.</p></section>}
+    {trip && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="plan-heading">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="plan-heading" className="text-xl font-bold text-slate-950">{phase === 'today' ? "Today's plan" : phase === 'upcoming' ? 'First day preview' : 'Trip plan'}</h2><p className="mt-1 text-xs text-slate-500">{day?.date ?? 'No day planned'} · {trip.destination_timezone}</p></div><Link to={detailLink} className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 hover:underline">View full trip</Link></div>
+        {itinerary.isPending ? <p role="status" className="mt-5 text-slate-600">Loading itinerary...</p> : itinerary.isError ? <p role="alert" className="mt-5 text-red-800">Could not load this itinerary. <button type="button" className="underline" onClick={() => void itinerary.refetch()}>Try again</button></p> : !day || day.items.length === 0 ? <div className="mt-5 rounded-xl bg-slate-50 p-5"><p className="font-semibold text-slate-900">{phase === 'today' ? 'Nothing planned for today yet.' : 'No stops for this day yet.'}</p><p className="mt-2 text-sm text-slate-600">Ask your guide for ideas or add a place yourself.</p><Link to={guideLink} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 hover:underline">Plan this day &rarr;</Link></div> : <ol className="mt-4 max-h-[360px] space-y-1 overflow-y-auto pr-1">{day.items.map((stop, index) => <li key={stop.id} className="flex gap-3 rounded-xl px-2 py-3 hover:bg-slate-50"><div className="flex shrink-0 flex-col items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-teal-50 text-xs font-bold text-teal-800">{index + 1}</span>{index < day.items.length - 1 && <span aria-hidden="true" className="w-px flex-1 bg-slate-200" />}</div><div className="min-w-0 flex-1 pb-2"><div className="flex flex-wrap items-baseline justify-between gap-2"><strong className="break-words text-sm text-slate-950">{stop.title}</strong><time className="text-xs font-semibold text-teal-800">{stop.start_time?.slice(0, 5) ?? 'Time flexible'}</time></div>{stop.place_address && <p className="mt-1 break-words text-xs text-slate-500">{stop.place_address}</p>}{stop.duration_minutes && <p className="mt-1 text-xs text-slate-500">Planned visit: {stop.duration_minutes} min</p>}</div></li>)}</ol>}
+      </section>
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-labelledby="map-heading">
+        <div className="p-5"><h2 id="map-heading" className="text-xl font-bold text-slate-950">Day map</h2>{route.data?.route && <p className="mt-1 text-xs text-slate-600">Walking route: {(route.data.route.distanceMeters / 1000).toFixed(1)} km · {Math.round(route.data.route.durationSeconds / 60)} min via Mapbox</p>}</div>
+        {mapPlaces.length > 0 && mapboxToken ? <div className="h-[300px] sm:h-[360px]"><Suspense fallback={<p role="status" className="p-5">Loading map...</p>}><MapboxMap center={[mapPlaces[0].longitude, mapPlaces[0].latitude]} places={mapPlaces} selectedId={selectedMapId} onSelect={setSelectedMapId} renderSelectedPlace={place => { const stop = day?.items.find(item => item.id === place.id); return <MapPlaceCard session={session} name={place.name} placeId={stop?.external_place_id} address={stop?.place_address} /> }} onCenterChange={() => undefined} route={route.data?.route?.geometry ?? null} /></Suspense></div> : <p className="px-5 pb-5 text-sm text-slate-600">{!mapboxToken ? 'The map is unavailable right now.' : 'Add a place to this day to see it on the map.'}</p>}
+        {route.isError && <p role="status" className="px-5 pb-4 text-sm text-amber-800">Walking route is unavailable right now; your saved stops are still shown.</p>}
+      </section>
+    </div>}
+
+    <section aria-labelledby="saved-preview-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="saved-preview-heading" className="text-xl font-bold text-slate-950">Places worth keeping</h2><p className="mt-1 text-sm text-slate-600">Your saved ideas for a future adventure.</p></div><Link to="/saved" className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 hover:underline">View all saved places <span aria-hidden="true" className="ml-2">&rarr;</span></Link></div>
+      {favorites.isPending ? <p role="status" className="mt-4 text-sm text-slate-600">Loading saved places...</p> : favorites.isError ? <p className="mt-4 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Saved places are unavailable right now. <button type="button" className="font-semibold text-teal-800 underline" onClick={() => void favorites.refetch()}>Try again</button></p> : favoritePreview.length ? <div className="mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">{favoritePreview.slice(0, 3).map(place => <article key={place.id} className="w-[85%] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:min-w-0 border border-slate-200 bg-white"><PlacePhoto session={session} placeId={place.external_place_id} name={place.name} className="h-40" /><div className="p-4"><h3 className="break-words font-semibold text-slate-950">{place.name}</h3><p className="mt-1 line-clamp-2 text-sm text-slate-600">{place.address ?? 'Address unavailable'}</p></div></article>)}</div> : <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-300 bg-white p-6"><p className="text-sm text-slate-600">Found somewhere you would love to visit? Keep it here.</p><Link to="/explore" className="inline-flex min-h-11 items-center rounded-xl bg-teal-50 px-4 text-sm font-semibold text-teal-900 hover:bg-teal-100">Explore places</Link></div>}
     </section>
-    {trips.isPending ? <p role="status" className="rounded-2xl bg-white p-6">Loading your trips…</p> : trips.isError ?
-      <div role="alert" className="rounded-2xl border bg-white p-6 text-red-800">Your trips could not load. <button type="button" className="underline" onClick={() => void trips.refetch()}>Try again</button></div> : !trip ?
-      <section className="rounded-2xl border bg-white p-6"><h2 className="text-xl font-bold">No upcoming trip yet</h2><p className="mt-2 text-slate-600">Plan one with AI Guide, or use My Trips to create it manually.</p></section> :
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.8fr)]">
-        <div className="min-w-0 space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="plan-heading">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="plan-heading" className="text-xl font-bold text-slate-950">{phase === 'today' ? "Today's plan" : phase === 'upcoming' ? 'First day preview' : 'Trip plan'}</h2><p className="mt-1 text-sm text-slate-600">{day?.date ?? 'No day planned'} · {trip.destination_timezone}</p></div><Link to={detailLink} className="text-sm font-semibold text-teal-800 hover:underline">View full trip →</Link></div>
-            {itinerary.isPending ? <p role="status" className="mt-5 text-slate-600">Loading itinerary…</p> : itinerary.isError ? <p role="alert" className="mt-5 text-red-800">Could not load this itinerary. <button type="button" className="underline" onClick={() => void itinerary.refetch()}>Try again</button></p> : !day || day.items.length === 0 ? <div className="mt-5 rounded-xl bg-sky-50 p-5"><p className="font-semibold text-slate-900">{phase === 'today' ? 'Nothing planned for today yet.' : 'No stops for this day yet.'}</p><p className="mt-1 text-sm text-slate-600">Ask AI Guide for ideas or add a place yourself.</p><Link to={guideLink} className="mt-3 inline-block font-semibold text-teal-800 hover:underline">Plan this day →</Link></div> :
-              <ol className="mt-5 space-y-3">{day.items.map(stop => <li key={stop.id} className="flex gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4"><time className="w-14 shrink-0 font-semibold text-teal-800">{stop.start_time?.slice(0, 5) ?? '—'}</time><div><strong className="text-slate-950">{stop.title}</strong>{stop.place_address && <p className="text-sm text-slate-600">{stop.place_address}</p>}{stop.duration_minutes && <p className="text-xs text-slate-500">Planned visit: {stop.duration_minutes} min</p>}</div></li>)}</ol>}
-          </section>
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-labelledby="map-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2 p-5"><h2 id="map-heading" className="text-xl font-bold">Day map</h2>{route.data?.route && <p className="text-sm text-slate-700">Walking route: {(route.data.route.distanceMeters / 1000).toFixed(1)} km · {Math.round(route.data.route.durationSeconds / 60)} min via Mapbox</p>}</div>
-            {mapPlaces.length > 0 && mapboxToken ? <div className="h-[320px] sm:h-[400px]"><Suspense fallback={<p role="status" className="p-5">Loading map…</p>}><MapboxMap center={[mapPlaces[0].longitude, mapPlaces[0].latitude]} places={mapPlaces} selectedId={selectedMapId} onSelect={setSelectedMapId} onCenterChange={() => undefined} route={route.data?.route?.geometry ?? null} /></Suspense></div> : <p className="px-5 pb-5 text-slate-600">{!mapboxToken ? 'Add a public Mapbox token to view the map.' : 'Add a place to this day to see it on the map.'}</p>}
-            {route.isError && <p role="status" className="px-5 pb-4 text-sm text-amber-800">Walking route is unavailable right now; your saved stops are still shown.</p>}
-          </section>
-        </div>
-        <aside className="space-y-5" aria-label="Planning shortcuts">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5"><span className="text-xs font-bold uppercase tracking-wide text-teal-800">AI Guide</span><h2 className="mt-2 text-xl font-bold">Keep shaping this trip</h2><p className="mt-2 text-sm text-slate-600">Ask for nearby ideas, review a proposal, and confirm only the changes you want.</p><Link to={guideLink} className="mt-4 inline-block font-semibold text-teal-800 hover:underline">Open AI Guide →</Link></section>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="text-lg font-bold">Your choices</h2><p className="mt-2 text-sm text-slate-600">Explore places or keep favorites for later. Saving a favorite does not add it to this itinerary.</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-teal-800"><Link to="/explore" className="hover:underline">Explore places</Link><Link to="/saved" className="hover:underline">Saved Places</Link></div></section>
-        </aside>
-      </div>}
   </div>
 }

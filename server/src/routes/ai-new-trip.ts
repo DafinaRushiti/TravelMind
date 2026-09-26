@@ -29,12 +29,14 @@ const automaticSelectionBody = z.object({
   destination_id: z.string().min(1).max(512), destination_name: z.string().min(1).max(200),
   destination_country: z.string().max(120).nullable(), start_date: z.string(), end_date: z.string(),
   interests: z.array(z.string().trim().min(1).max(60)).max(8), pace: z.enum(['relaxed', 'balanced', 'packed']).nullable(),
-}).strict()
+  fixed_stops: z.array(fixedStopBody.extend({ day_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).max(8).optional(),
+  excluded_place_ids: z.array(z.string().min(1).max(512)).max(20).optional(),
+}).strict().refine(value => new Set((value.fixed_stops ?? []).map(item => item.place_id)).size === (value.fixed_stops ?? []).length)
 const replacementBody = z.object({
   destination_id: z.string().min(1).max(512), destination_name: z.string().min(1).max(200),
   destination_country: z.string().max(120).nullable(), start_date: z.string(), end_date: z.string(),
   day_date: z.string(), place_ids: z.array(z.string().min(1).max(512)).min(1).max(4),
-  fixed_place_ids: z.array(z.string().min(1).max(512)).max(4), request: z.string().trim().min(3).max(1000),
+  fixed_place_ids: z.array(z.string().min(1).max(512)).max(4), excluded_place_ids: z.array(z.string().min(1).max(512)).max(20).optional(), request: z.string().trim().min(3).max(1000),
 }).strict().refine(value => new Set(value.place_ids).size === value.place_ids.length && value.fixed_place_ids.every(id => value.place_ids.includes(id)))
 
 export const aiNewTripRouter = Router()

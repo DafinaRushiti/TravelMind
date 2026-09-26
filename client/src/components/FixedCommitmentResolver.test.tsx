@@ -3,6 +3,8 @@ import { FixedCommitmentResolver, resolvedFixedStops } from './FixedCommitmentRe
 import type { TripBriefValue } from './TripBrief'
 import type { DiscoveryPlace } from './TripPlaceDiscovery'
 
+jest.mock('../services/authenticated-api', () => ({ authenticatedRequest: jest.fn() }))
+
 const brief: TripBriefValue = { destination: 'Barcelona', start_date: '2028-02-28', end_date: '2028-03-01', selected_day: '2028-02-28', interests: [], pace: null, commitments: [{ date: '2028-02-28', time: '10:00', place_name: 'Museum booking' }] }
 const places: DiscoveryPlace[] = [{ id: 'geo-1', name: 'Museum', latitude: 41.4, longitude: 2.17, category: 'tourism.sights', address: 'Barcelona', provider: 'Geoapify', attribution: '© OpenStreetMap contributors · Geoapify' }]
 

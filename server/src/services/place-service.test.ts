@@ -1,4 +1,4 @@
-import { getPlaceDetails, searchPlaces } from './place-service'
+import { getGuidePlaceDetails, getPlaceDetails, searchNamedPlaces, searchPlaces } from './place-service'
 
 describe('Geoapify place search', () => {
   const originalKey = process.env.GEOAPIFY_API_KEY
@@ -41,6 +41,19 @@ describe('Geoapify place search', () => {
     expect(url.searchParams.get('categories')).toBe('commercial.shopping_mall')
   })
 
+  it('searches a reported fixed-place name near the verified city and excludes unrelated names', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [
+      { properties: { place_id: 'cathedral', name: 'Duomo di Milano', lat: 45.46, lon: 9.19 } },
+      { properties: { place_id: 'different', name: 'Random Shop', lat: 45.46, lon: 9.19 } },
+    ] }) } as Response)
+    const result = await searchNamedPlaces(9.19, 45.46, 'Duomo di Milano')
+    expect(result.places.map(place => place.id)).toEqual(['cathedral'])
+    const url = fetchMock.mock.calls[0][0] as URL
+    expect(url.searchParams.get('name')).toBe('Duomo di Milano')
+    expect(url.searchParams.get('limit')).toBe('10')
+  })
+
   it('accepts only a matching named Geoapify details feature for saving', async () => {
     process.env.GEOAPIFY_API_KEY = 'test-key'
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: {
@@ -69,5 +82,17 @@ describe('Geoapify place search', () => {
     process.env.GEOAPIFY_API_KEY = 'test-key'
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response)
     await expect(getPlaceDetails('requested')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('shows guide details only for the same named, nearby place', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: {
+      feature_type: 'details', place_id: 'different', name: 'Duomo di Milano', lat: 45.464, lon: 9.191,
+      description: 'The cathedral in Milan.', website: 'https://www.duomomilano.it/',
+    } }] }) } as Response)
+    await expect(getGuidePlaceDetails('requested', 'Duomo di Milano', 45.464, 9.191)).resolves.toEqual({ description: 'The cathedral in Milan.', website: 'https://www.duomomilano.it/' })
+    await expect(getGuidePlaceDetails('requested', 'Other place', 45.464, 9.191)).resolves.toBeNull()
+    await expect(getGuidePlaceDetails('requested', 'Duomo di Milano', 44, 9.191)).resolves.toBeNull()
+    expect((fetchMock.mock.calls[0][0] as URL).searchParams.get('id')).toBe('requested')
   })
 })

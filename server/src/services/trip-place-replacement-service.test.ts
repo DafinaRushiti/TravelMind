@@ -43,3 +43,14 @@ it('rejects invented candidate references after one repair', async () => {
     .mockResolvedValue(reply('{"replacement":"p20"}'))
   await expect(suggestTripPlaceReplacement(auth, input)).rejects.toMatchObject({ code: 'INVALID_OUTPUT' } satisfies Partial<TripPlaceReplacementError>)
 })
+
+it('does not offer a place already drafted on another day', async () => {
+  jest.spyOn(provider, 'fetchAiProvider').mockResolvedValue(reply('{"target":"s1","category":"shopping"}'))
+  await expect(suggestTripPlaceReplacement(auth, { ...input, excluded_place_ids: ['mall-1'] })).rejects.toMatchObject({ code: 'NO_PLACES' } satisfies Partial<TripPlaceReplacementError>)
+})
+
+it('leaves the replacement undecided when the AI provider fails', async () => {
+  jest.spyOn(provider, 'fetchAiProvider').mockRejectedValue(new Error('Provider outage'))
+  await expect(suggestTripPlaceReplacement(auth, input)).rejects.toMatchObject({ code: 'UNAVAILABLE' } satisfies Partial<TripPlaceReplacementError>)
+  expect(tools.executeAiTool).not.toHaveBeenCalled()
+})

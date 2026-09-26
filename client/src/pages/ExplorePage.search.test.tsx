@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
+import { MemoryRouter } from 'react-router-dom'
 import { ExplorePage } from './ExplorePage'
 
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
@@ -17,7 +18,7 @@ describe('Explore place search', () => {
         category: 'tourism.sights', address: 'Barcelona, Spain', attribution: '© OpenStreetMap contributors · Geoapify',
       }] }) })
     global.fetch = fetchMock
-    render(<QueryClientProvider client={new QueryClient()}><ExplorePage session={session} /></QueryClientProvider>)
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ExplorePage session={session} /></MemoryRouter></QueryClientProvider>)
     expect(screen.getByText('Map loaded')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
@@ -40,7 +41,7 @@ describe('Explore place search', () => {
       if (signals.length === 1) return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
       return Promise.resolve({ ok: true, json: async () => ({ places: [] }) })
     })
-    render(<QueryClientProvider client={new QueryClient()}><ExplorePage session={session} /></QueryClientProvider>)
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ExplorePage session={session} /></MemoryRouter></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
     await waitFor(() => expect(signals).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: 'restaurants' }))

@@ -49,7 +49,7 @@ aiDayRevisionRouter.post('/proposals', async (request, response) => {
   catch (cause) { return tripError(response, cause) }
   const day = itinerary.days.find(value => value.id === parsed.data.day_id)
   if (!day) return sendError(response, 404, 'DAY_NOT_FOUND', 'Trip day not found.')
-  if (day.items.length < 1 || day.items.length > 4 || day.items.some(item => item.place_latitude === null || item.place_longitude === null || item.start_time === null || item.duration_minutes === null)) return sendError(response, 422, 'DAY_NOT_REVISION_READY', 'Choose a day with one to four mapped and scheduled places for AI changes. You can edit other stops manually.')
+  if (day.items.length < 1 || day.items.length > 5 || day.items.some(item => item.place_latitude === null || item.place_longitude === null || (item.is_fixed && (item.start_time === null || item.duration_minutes === null)))) return sendError(response, 422, 'DAY_NOT_REVISION_READY', 'Choose a day with one to five mapped places. Fixed stops must already have a time and duration.')
   const candidates = day.items.map(item => ({ id: item.id, name: item.title, address: item.place_address, latitude: item.place_latitude!, longitude: item.place_longitude!, category: item.place_category }))
   if (parsed.data.constraints?.foodStop && !candidates.some(item => /catering|restaurant|cafe|food|dining/i.test(item.category ?? ''))) return sendError(response, 422, 'FOOD_STOP_UNAVAILABLE', 'Choose a restaurant or cafe stop before requiring food in this plan.')
   let reservationId: string
@@ -59,13 +59,14 @@ aiDayRevisionRouter.post('/proposals', async (request, response) => {
     if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
     return sendError(response, 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide usage checks are temporarily unavailable.')
   }
-  const before = day.items.map(item => ({ placeId: item.id, name: item.title, startTime: item.start_time!.slice(0, 5), durationMinutes: item.duration_minutes! }))
+  const before = day.items.filter(item => item.start_time !== null && item.duration_minutes !== null).map(item => ({ placeId: item.id, name: item.title, startTime: item.start_time!.slice(0, 5), durationMinutes: item.duration_minutes! }))
+  const unscheduledIds = day.items.filter(item => item.start_time === null || item.duration_minutes === null).map(item => item.id)
   const controller = new AbortController()
   response.on('close', () => { if (!response.writableEnded) controller.abort() })
   let generated: Awaited<ReturnType<typeof generateNewTripDay>> | undefined
   let failure: unknown
   const fixedStops = parsed.data.allow_fixed_changes ? [] : day.items.filter(item => item.is_fixed).map(item => ({ placeId: item.id, startTime: item.start_time!.slice(0, 5), durationMinutes: item.duration_minutes! }))
-  try { generated = await generateNewTripDay(day.date, itinerary.trip.destination_name, parsed.data.preferences, candidates, controller.signal, parsed.data.constraints, { request: parsed.data.request, items: before }, fixedStops) }
+  try { generated = await generateNewTripDay(day.date, itinerary.trip.destination_name, parsed.data.preferences, candidates, controller.signal, parsed.data.constraints, { request: parsed.data.request, items: before }, fixedStops, unscheduledIds) }
   catch (cause) { failure = cause }
   if (!generated) {
     try { await finishAiUsage(db, reservationId, false) } catch { console.error('AI usage finalization failed; reservation will expire.') }

@@ -4,15 +4,29 @@ Use the [mockup index](references/ui-mockups/README.md) when implementing or cha
 
 ## Selected redesign direction
 
+The shared signed-in shell uses a warm ivory header, sage/teal page background, and a tinted teal sidebar. Active navigation uses deep teal with white text. Keep content cards light for reading and forms; use the surrounding color to distinguish navigation and content without tinting maps or photography.
+
 The reviewed unified-workspace concept supersedes the old mockups for page structure. See [planning-workflow.md](planning-workflow.md#approved-redesign-one-trip-workspace) for the feature-preservation inventory and acceptance criteria. Keep the existing teal/navy identity, pale backgrounds, readable typography, and responsive controls.
 
-Use Home, My Trips, Explore (with Saved), Settings, and one trip workspace. Guide / Plan / Map are coordinated views of the same trip. Planning and journey mode reuse that workspace; the place guide and audio stay in the conversation. Implement real next-action states rather than copying illustrative mockup labels, arrival claims, photographs, distances, or sources. The surrounding navigation remains unchanged until its replacement behavior is verified.
+Use Home, My Trips, Explore (with Saved), Settings, and one trip workspace. Guide / Plan / Map are coordinated views of the same trip. Planning and journey mode reuse that workspace; the place guide and audio stay in the conversation. Implement real next-action states rather than copying illustrative mockup labels, arrival claims, photographs, distances, or sources. The new navigation, Settings route, and Explore / Saved tabs are in place; saved-trip editor consolidation remains open.
 
-For the first slice, move new-trip choices and exact confirmation into Guide, keep the editable itinerary in Plan, and preserve Map selection. The implemented planning layout uses a bounded conversation with its composer at the bottom; desktop shows Guide beside Plan or Map, while smaller screens switch among the three views without losing the draft. Multi-day editing shows one day at a time. Active journey and Listen controls must wait for their implementation tasks.
+For the first slice, move new-trip choices and exact confirmation into Guide, keep the editable itinerary in Plan, and preserve Map selection. The implemented planning layout uses a bounded conversation with its composer at the bottom; desktop shows Guide beside Plan or Map, while smaller screens switch among the three views without losing the draft. Multi-day editing shows one day at a time. Active journey and Listen passed signed-in local browser checks at mobile and desktop widths.
 
 Guide presents the trip brief as ordinary question/answer bubbles. Destination lookup runs automatically and shows choices only when needed. Keep manual brief and place management inside collapsed controls; show a readable itinerary first in Plan. Final confirmation remains an explicit action after review.
 
 ## Screen routing
+
+For saved trips, keep the conversation and compact place choices in Guide. Show three place choices at once with paging and allow another addition from the remaining choices. Move/shorten requests start in chat and return an exact preview; the right panel is the day itinerary and review surface. Plan keeps detailed manual editing. In journey mode, show a compact horizontal stop-progress strip, current stop, next stop, route action, and arrival/guide actions without burying the composer. On narrow screens the progress strip scrolls horizontally.
+
+Map markers share an in-map place card with a name, attributed photo, and address when available. Reuse provider IDs and the shared photo cache; manual stops without a provider ID show a photo fallback. Retain inspiration labels and photo attribution in the popup.
+
+Settings uses an account summary beside a focused personal-details form, stacked on phones. Show unsaved changes, saved feedback, and recoverable loading/saving errors. Persist only the implemented profile name; trip preferences stay in AI planning. Do not copy unimplemented voice, language, notification, or account-management controls from the mockup.
+
+Explore uses compact photo-and-text rows beside the desktop map. On phones, default to Results and offer Map switching; avoid an internally scrolling results list. Category controls can scroll horizontally. Saved Places uses grouped search/city filters, consistent photo cards, and Add to trip as the primary action. Retain attribution and the destination-inspiration label; these photos do not verify an exact POI.
+
+My Trips uses landscape destination-inspiration photos with attribution, search, status counts, and a single primary planning/review action per card. The manual create/edit/delete actions remain available. The itinerary page uses numbered stop cards, collapsed date forms, and a sticky desktop map; it remains a separate legacy route until saved-trip editing is consolidated into the shared workspace.
+
+Home uses a welcome header, a featured owned trip and new-trip entry, a day timeline beside its map on wide screens, and saved-place previews. Keep the new-trip card compact on phones and let saved cards scroll within their row. Preserve the destination-local selection rules and trip switcher. Pexels previews retain their destination-inspiration attribution; decorative trip backgrounds do not imply an exact destination photo.
 
 The workspace shell uses the available viewport height, with a compact header and internally scrolling conversation/Plan content. Keep the message field visible on initial load at mobile, tablet, and desktop widths; secondary conversation controls can expand on demand. Verify actual browser geometry, not only component tests, before accepting layout changes.
 

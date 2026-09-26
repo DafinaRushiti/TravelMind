@@ -5,6 +5,7 @@ import { sendError } from '../middleware/errors'
 import { createTrip, createTripWithDays, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
 import { DestinationProviderError } from '../services/destination-service'
 import { previewDates, previewTrip } from '../services/trip-preview-service'
+import { getPexelsDestinationImage } from '../services/pexels-place-image-service'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T00:00:00Z`)
@@ -57,6 +58,19 @@ tripsRouter.get('/:id', async (request, response) => {
   if (!parsed.success) return sendError(response, 400, 'INVALID_TRIP_ID', 'Invalid trip ID.')
   const { db, userId } = response.locals.auth as AuthContext
   try { response.json({ trip: await getTrip(db, userId, parsed.data) }) } catch (cause) { tripError(response, cause) }
+})
+
+tripsRouter.get('/:id/image', async (request, response) => {
+  const parsed = id.safeParse(request.params.id)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_TRIP_ID', 'Invalid trip ID.')
+  const { db, userId } = response.locals.auth as AuthContext
+  try {
+    const trip = await getTrip(db, userId, parsed.data)
+    response.json({ image: await getPexelsDestinationImage(trip.destination_name, trip.destination_country) })
+  } catch (cause) {
+    if (cause instanceof TripServiceError) return tripError(response, cause)
+    sendError(response, 502, 'TRIP_IMAGE_UNAVAILABLE', 'Destination photo is temporarily unavailable.')
+  }
 })
 
 tripsRouter.post('/', async (request, response) => {

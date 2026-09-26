@@ -56,3 +56,32 @@ it('draws a real walking route and keeps its bounds visible', () => {
   expect(map.fitBounds).toHaveBeenCalled()
   expect(map.flyTo).not.toHaveBeenCalled()
 })
+
+it('does not access route layers after map destruction when leaving a page', () => {
+  const route = { type: 'LineString' as const, coordinates: [[2.17, 41.39], [2.18, 41.4]] as [number, number][] }
+  const { unmount } = render(<MapboxMap center={[2.17, 41.39]} places={places} selectedId={null} onSelect={jest.fn()} onCenterChange={jest.fn()} route={route} />)
+  const map = jest.mocked(mapboxgl.Map).mock.results.at(-1)?.value as mapboxgl.Map
+  jest.mocked(map.remove).mockImplementation(() => {
+    jest.mocked(map.getLayer).mockImplementation(() => { throw new Error('Map destroyed') })
+    return map
+  })
+  expect(() => unmount()).not.toThrow()
+})
+
+it('renders custom place content in the popup and keeps marker clicks from closing it', () => {
+  const onSelect = jest.fn()
+  const bubble = jest.fn()
+  const { container, rerender } = render(<MapboxMap center={[2.17, 41.39]} places={places} selectedId={null} onSelect={onSelect} onCenterChange={jest.fn()} renderSelectedPlace={place => <div>{place.name}<img alt="Place preview" src="/fixture.jpg" /></div>} />)
+  const marker = jest.mocked(mapboxgl.Marker).mock.results.at(-1)?.value as mapboxgl.Marker
+  container.appendChild(marker.getElement())
+  container.addEventListener('click', bubble)
+  fireEvent.click(marker.getElement())
+  expect(onSelect).toHaveBeenCalledWith('poi-1')
+  expect(bubble).not.toHaveBeenCalled()
+  rerender(<MapboxMap center={[2.17, 41.39]} places={places} selectedId="poi-1" onSelect={onSelect} onCenterChange={jest.fn()} renderSelectedPlace={place => <div>{place.name}<img alt="Place preview" src="/fixture.jpg" /></div>} />)
+  const popup = jest.mocked(mapboxgl.Popup).mock.results.at(-1)?.value as mapboxgl.Popup
+  const content = jest.mocked(popup.setDOMContent).mock.calls[0][0] as HTMLElement
+  expect(content.textContent).toContain('Sagrada Familia')
+  expect(content.querySelector('img')).toHaveAttribute('alt', 'Place preview')
+  expect(mapboxgl.Popup).toHaveBeenLastCalledWith(expect.objectContaining({ closeOnClick: false }))
+})

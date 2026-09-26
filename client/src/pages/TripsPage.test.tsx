@@ -9,6 +9,23 @@ jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
 const session = { access_token: 'test-token', user: { id: 'user-a' } } as unknown as Session
 
 describe('My Trips', () => {
+  it('finds a trip beyond the first server page using search and status together', async () => {
+    const base = { destination_country: 'Italy', destination_timezone: 'Europe/Rome', start_date: '2026-10-01', end_date: '2026-10-04', revision: 0 }
+    global.fetch = jest.fn().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.endsWith('page=1')
+      ? { trips: [{ ...base, id: 'first', title: 'Rome weekend', destination_name: 'Rome', status: 'draft' }], hasMore: true }
+      : { trips: [{ ...base, id: 'second', title: 'Milan museums', destination_name: 'Milan', status: 'completed' }], hasMore: false } }))
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TripsPage session={session} /></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByRole('heading', { name: 'Milan museums' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search your trips' }), { target: { value: 'Milan' } })
+    fireEvent.click(screen.getByRole('button', { name: /completed 1/i }))
+    expect(screen.queryByRole('heading', { name: 'Rome weekend' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Review trip' })).toHaveAttribute('href', '/trips/second')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search your trips' }), { target: { value: 'Paris' } })
+    expect(screen.getByText('No matching trips')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByRole('heading', { name: 'Rome weekend' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start Journey' })).toHaveAttribute('href', '/ai-guide?trip=first&journey=start')
+  })
   it('creates, edits, and deletes a trip through the Express API', async () => {
     let trip: Record<string, unknown> | null = null
     const fetchMock = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
@@ -24,7 +41,7 @@ describe('My Trips', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><MemoryRouter><TripsPage session={session} /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('No trips yet')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '+ Create trip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create manually' }))
     fireEvent.change(screen.getByLabelText('Trip title'), { target: { value: 'Barcelona week' } })
     fireEvent.change(screen.getByLabelText('Destination city'), { target: { value: 'Barcelona' } })
     fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-10-01' } })

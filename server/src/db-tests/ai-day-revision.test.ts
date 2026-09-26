@@ -79,3 +79,29 @@ it('keeps saved-day revisions owned, atomic, repeat-safe, and stale-aware', asyn
   const remaining = await request(app).get(`/api/trips/${tripId}/itinerary`).set(auth)
   expect(remaining.body.days[0].items.map((item: { id: string }) => item.id)).toEqual([first.body.item.id])
 })
+
+it('accepts and applies an exact five-stop saved-day schedule', async () => {
+  process.env.SUPABASE_URL = localUrl
+  process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+  const owner = await signup()
+  const auth = { Authorization: `Bearer ${owner.token}` }
+  const trip = await request(app).post('/api/trips').set(auth).send(tripFields)
+  expect(trip.status).toBe(201)
+  const tripId = trip.body.trip.id as string
+  const day = await request(app).post(`/api/trips/${tripId}/days`).set(auth).send({ date: '2026-10-01', expected_revision: 0 })
+  expect(day.status).toBe(201)
+  const dayId = day.body.day.id as string
+  const items: string[] = []
+  for (let index = 0; index < 5; index += 1) {
+    const result = await request(app).post(`/api/trip-days/${dayId}/items`).set(auth).send({ title: `Stop ${index + 1}`, start_time: null, duration_minutes: null, notes: null, expected_revision: index + 1 })
+    expect(result.status).toBe(201)
+    items.push(result.body.item.id as string)
+  }
+  const operations = items.map((itemId, index) => ({ itemId, startTime: `${String(8 + index * 2).padStart(2, '0')}:00`, durationMinutes: 60 }))
+  const proposal = await rpc('create_ai_day_revision_proposal', owner.token, { p_trip_id: tripId, p_day_id: dayId, p_base_revision: 6, p_operations: operations })
+  expect(proposal.status).toBe(200)
+  const applied = await rpc('apply_ai_day_revision_proposal', owner.token, { p_proposal_id: proposal.body.id })
+  expect(applied.body).toMatchObject({ status: 'applied', applied_revision: 7 })
+  const itinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set(auth)
+  expect(itinerary.body.days[0].items.map((item: { start_time: string }) => item.start_time)).toEqual(['08:00:00', '10:00:00', '12:00:00', '14:00:00', '16:00:00'])
+})

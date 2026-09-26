@@ -61,6 +61,15 @@ it('allows a revision to remove a stop and explains schedule changes', () => {
   expect(() => validateNewTripDay({ items: [{ placeId: 'invented', startTime: '14:00', durationMinutes: 90 }] }, places, undefined, true)).toThrow()
 })
 
+it('accepts five verified stops for a full saved day and requires unscheduled additions', () => {
+  const five = Array.from({ length: 5 }, (_, index) => ({ ...places[0], id: `geo-${index + 1}`, name: `Stop ${index + 1}` }))
+  const items = five.map((place, index) => ({ placeId: place.id, startTime: `${String(8 + index * 2).padStart(2, '0')}:00`, durationMinutes: 60 }))
+  const constraints: PlanningConstraints = { pace: 'full', startTime: '08:00', endTime: '20:00', foodStop: false, maxWalkingKm: null, maxLegMeters: null }
+  expect(validateNewTripDay({ items }, five, constraints, true, [], ['geo-5'])).toHaveLength(5)
+  expect(() => validateNewTripDay({ items: items.slice(0, 4) }, five, constraints, true, [], ['geo-5'])).toThrow()
+  expect(() => validateNewTripDay({ items }, five, { ...constraints, pace: 'active' }, true)).toThrow()
+})
+
 it('preserves the exact time and duration of user-reported fixed stops', () => {
   const fixed = [{ placeId: 'geo-1', startTime: '10:00', durationMinutes: 90 }]
   expect(validateNewTripDay({ items: [{ placeId: 'geo-1', startTime: '10:00', durationMinutes: 90 }] }, places, undefined, true, fixed)).toHaveLength(1)
@@ -75,5 +84,7 @@ it('recovers from invalid AI timing with a reviewable schedule for verified plac
   expect(result[0].startTime).toBe('08:00')
   expect(result[1].startTime).toBe('11:00')
   expect(() => fallbackNewTripDay(places, { ...constraints, endTime: '09:00' })).toThrow()
-  expect(() => fallbackNewTripDay(places, constraints, [{ placeId: 'geo-1', startTime: '09:00', durationMinutes: 60 }])).toThrow()
+  const fixed = fallbackNewTripDay(places, constraints, [{ placeId: 'geo-1', startTime: '09:00', durationMinutes: 60 }])
+  expect(fixed.find(item => item.placeId === 'geo-1')).toMatchObject({ startTime: '09:00', durationMinutes: 60 })
+  expect(() => fallbackNewTripDay(places, { ...constraints, endTime: '09:00' }, [{ placeId: 'geo-1', startTime: '09:00', durationMinutes: 60 }])).toThrow()
 })

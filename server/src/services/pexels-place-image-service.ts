@@ -20,8 +20,22 @@ export async function getPexelsPlaceImage(placeId: string): Promise<PlaceImage |
   if (cached && cached.expires > Date.now()) return cached.value
   const place = await getPlaceDetails(placeId)
   const location = place.address?.split(',').slice(-2).map(part => part.trim()).filter(Boolean).join(', ') || place.name
+  return searchImage(placeId, `${place.name} ${location} travel`, location, key)
+}
+
+export async function getPexelsDestinationImage(name: string, country: string | null): Promise<PlaceImage | null> {
+  const key = process.env.PEXELS_API_KEY
+  if (!key) throw new PlaceProviderError('NOT_CONFIGURED')
+  const location = [name.trim(), country?.trim()].filter(Boolean).join(', ')
+  const cacheKey = `destination:${location.toLowerCase()}`
+  const cached = cache.get(cacheKey)
+  if (cached && cached.expires > Date.now()) return cached.value
+  return searchImage(cacheKey, `${location} city travel`, location, key)
+}
+
+async function searchImage(cacheKey: string, query: string, location: string, key: string): Promise<PlaceImage | null> {
   const url = new URL('https://api.pexels.com/v1/search')
-  url.searchParams.set('query', `${place.name} ${location} travel`)
+  url.searchParams.set('query', query)
   url.searchParams.set('orientation', 'landscape')
   url.searchParams.set('size', 'medium')
   url.searchParams.set('per_page', '15')
@@ -31,10 +45,10 @@ export async function getPexelsPlaceImage(placeId: string): Promise<PlaceImage |
   if (!response.ok) throw new PlaceProviderError('UNAVAILABLE')
   const parsed = responseSchema.safeParse(await response.json() as unknown)
   if (!parsed.success) throw new PlaceProviderError('UNAVAILABLE')
-  const photo = parsed.data.photos.length ? parsed.data.photos[choice(placeId, parsed.data.photos.length)] : undefined
-  const value = photo ? { url: photo.src.landscape || photo.src.large, alt: photo.alt || `Travel photo near ${place.name}`,
+  const photo = parsed.data.photos.length ? parsed.data.photos[choice(cacheKey, parsed.data.photos.length)] : undefined
+  const value = photo ? { url: photo.src.landscape || photo.src.large, alt: photo.alt || `Travel inspiration for ${location}`,
     credit: photo.photographer, sourceUrl: photo.url, creditUrl: photo.photographer_url, label: `Travel inspiration for ${location}` } : null
   if (cache.size >= 200) cache.delete(cache.keys().next().value as string)
-  cache.set(placeId, { value, expires: Date.now() + (value ? 24 : 1) * 60 * 60 * 1000 })
+  cache.set(cacheKey, { value, expires: Date.now() + (value ? 24 : 1) * 60 * 60 * 1000 })
   return value
 }

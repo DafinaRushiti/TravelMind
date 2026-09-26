@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Link } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { PlacePhoto } from '../components/PlacePhoto'
 import { TripDestinationPreview, type VerifiedTripPreview } from '../components/TripDestinationPreview'
-import { tripRequest, type Trip, type TripStatus } from '../services/trips'
+import { listAllTrips, tripRequest, type Trip, type TripStatus } from '../services/trips'
 
 interface TripFields {
   title: string; destination_name: string; destination_country: string;
@@ -23,10 +24,17 @@ export function TripsPage({ session }: { session: Session }) {
   const [formError, setFormError] = useState('')
   const [actionError, setActionError] = useState('')
   const [filter, setFilter] = useState<'all' | TripStatus>('all')
+  const [search, setSearch] = useState('')
+  const formSection = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!formOpen) return
+    formSection.current?.scrollIntoView?.({ block: 'start' })
+    formSection.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+  }, [formOpen, editing?.id])
   const verifiedCurrent = verified && verified.searchName === fields.destination_name && verified.start === fields.start_date && verified.end === fields.end_date ? verified : null
   const list = useQuery({
-    queryKey: ['trips', session.user.id, page],
-    queryFn: () => tripRequest<{ trips: Trip[]; page: number; hasMore: boolean }>(session, `/api/trips?page=${page}`),
+    queryKey: ['trips', session.user.id, 'all'],
+    queryFn: () => listAllTrips(session),
   })
   const save = useMutation({
     mutationFn: async () => {
@@ -73,15 +81,18 @@ export function TripsPage({ session }: { session: Session }) {
     setActionError('')
     try { await remove.mutateAsync(trip) } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not delete trip.') }
   }
-  const visible = (list.data?.trips ?? []).filter(trip => filter === 'all' || trip.status === filter)
+  const matching = (list.data ?? []).filter(trip => (filter === 'all' || trip.status === filter) && `${trip.title} ${trip.destination_name} ${trip.destination_country ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const pageCount = Math.max(1, Math.ceil(matching.length / 9))
+  const currentPage = Math.min(page, pageCount)
+  const visible = matching.slice((currentPage - 1) * 9, currentPage * 9)
 
   return <div className="mx-auto max-w-7xl space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">My Trips</h1><p className="mt-1 text-slate-600">Every adventure, in one place.</p></div>
-      <Button onClick={beginCreate} className="h-11 rounded-xl bg-[#075b60] px-5 text-white hover:bg-[#074a4f]">+ Create trip</Button>
+      <div><p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-teal-800">Your travel collection</p><h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">My Trips</h1><p className="mt-2 text-sm text-slate-600 sm:text-base">Pick up a plan, explore your itinerary, or start somewhere new.</p></div>
+      <div className="flex flex-wrap gap-2"><Button asChild className="h-11 rounded-xl bg-[#075b60] px-5 text-white hover:bg-[#074a4f]"><Link to="/ai-guide">Plan with AI</Link></Button><Button onClick={beginCreate} variant="outline" className="h-11 rounded-xl px-5">Create manually</Button></div>
     </div>
 
-    {formOpen && <section className="rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6" aria-label={editing ? 'Edit trip' : 'Create trip'}>
+    {formOpen && <section ref={formSection} className="scroll-mt-4 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6" aria-label={editing ? 'Edit trip' : 'Create trip'}>
       <div className="mb-5 flex items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-900">{editing ? 'Edit trip' : 'Create a trip'}</h2><Button variant="ghost" type="button" onClick={() => setFormOpen(false)}>Cancel</Button></div>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-semibold text-slate-700">Trip title<Input className="mt-2 h-11" value={fields.title} onChange={event => setFields({ ...fields, title: event.target.value })} maxLength={160} required /></label>
@@ -96,17 +107,22 @@ export function TripsPage({ session }: { session: Session }) {
       </form>
     </section>}
 
-    <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-3" role="group" aria-label="Filter trips">
-      {(['all', 'upcoming', 'draft', 'active', 'completed'] as const).map(value => <Button key={value} type="button" variant={filter === value ? 'secondary' : 'ghost'} aria-pressed={filter === value} onClick={() => setFilter(value)} className="capitalize">{value === 'all' ? 'All trips' : value}</Button>)}
-    </div>
+    <section className="space-y-4" aria-label="Find a trip">
+      <label className="block max-w-lg text-sm font-semibold text-slate-700">Search your trips<Input type="search" className="mt-2 h-11 rounded-xl bg-white" placeholder="Trip name, city, or country" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} /></label>
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-2" role="group" aria-label="Filter trips">
+        {(['all', 'upcoming', 'draft', 'active', 'completed'] as const).map(value => <Button key={value} type="button" variant={filter === value ? 'secondary' : 'ghost'} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1) }} className="h-11 shrink-0 rounded-xl capitalize">{value === 'all' ? 'All trips' : value}<span className="ml-1 rounded-full bg-white/80 px-2 py-0.5 text-xs text-slate-600">{(list.data ?? []).filter(trip => value === 'all' || trip.status === value).length}</span></Button>)}
+      </div>
+    </section>
     {actionError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{actionError}</p>}
-    {list.isPending ? <p role="status" className="rounded-2xl bg-white p-8 text-slate-600">Loading your trips…</p> : list.isError ? <div role="alert" className="rounded-2xl bg-white p-8 text-slate-700">Could not load trips. Check that the API is running. <Button variant="outline" onClick={() => void list.refetch()}>Try again</Button></div> : visible.length === 0 ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center"><h2 className="text-xl font-bold text-slate-900">{filter === 'all' ? 'No trips yet' : `No ${filter} trips on this page`}</h2><p className="mt-2 text-slate-600">{filter === 'all' ? 'Start with a destination and dates. You can add the itinerary next.' : 'Try another status or page.'}</p></div> :
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(trip => <article key={trip.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex h-28 items-end bg-gradient-to-br from-sky-100 via-teal-50 to-white p-4"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold capitalize text-teal-800 shadow-sm">{trip.status}</span></div>
-        <div className="p-5"><h2 className="text-xl font-bold text-slate-950">{trip.title}</h2><p className="mt-1 text-slate-700">{trip.destination_name}{trip.destination_country ? `, ${trip.destination_country}` : ''}</p><p className="mt-3 text-sm text-slate-600">{trip.start_date} – {trip.end_date}</p><p className="mt-1 text-xs text-slate-500">{trip.destination_timezone}</p>
-          <div className="mt-5 flex flex-wrap gap-2"><Button asChild className="bg-[#075b60] text-white hover:bg-[#074a4f]"><Link to={`/ai-guide?trip=${trip.id}`}>Continue planning</Link></Button><Button asChild variant="outline"><Link to={`/trips/${trip.id}`}>Open itinerary</Link></Button><Button variant="outline" onClick={() => beginEdit(trip)}>Edit details</Button><Button variant="ghost" className="text-red-700 hover:text-red-800" onClick={() => void removeTrip(trip)} disabled={remove.isPending}>Delete</Button></div>
+    {list.isPending ? <p role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-600">Loading your trips...</p> : list.isError ? <div role="alert" className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-700">Your trips could not load. <Button variant="outline" onClick={() => void list.refetch()}>Try again</Button></div> : visible.length === 0 ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center"><span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-2xl bg-teal-50 text-2xl text-teal-800">+</span><h2 className="mt-4 text-xl font-bold text-slate-900">{search ? 'No matching trips' : filter === 'all' ? 'No trips yet' : `No ${filter} trips`}</h2><p className="mt-2 text-sm text-slate-600">{filter === 'all' && !search ? 'Tell your guide where you want to go. Build the details together.' : 'Try another search or status to find your trip.'}</p>{filter === 'all' && !search ? <Link to="/ai-guide" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[#075b60] px-5 text-sm font-semibold text-white hover:bg-[#074a4f]">Plan your first trip</Link> : <Button variant="outline" className="mt-5" onClick={() => { setFilter('all'); setSearch(''); setPage(1) }}>Clear filters</Button>}</div> :
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(trip => <article key={trip.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+        <PlacePhoto session={session} tripId={trip.id} name={[trip.destination_name, trip.destination_country].filter(Boolean).join(', ')} className="h-44" />
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4"><span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold capitalize text-teal-900">{trip.status}</span><span className="text-xs text-slate-600">{trip.destination_name}{trip.destination_country ? `, ${trip.destination_country}` : ''}</span></div>
+        <div className="flex flex-1 flex-col p-5"><h2 className="break-words text-lg font-bold text-slate-950">{trip.title}</h2><p className="mt-2 text-sm text-slate-600">{trip.start_date} &ndash; {trip.end_date}</p><p className="mt-1 text-xs text-slate-500">{trip.destination_timezone}</p>
+          <div className="mt-5 grid gap-2"><Button asChild className="h-11 rounded-xl bg-[#075b60] text-white hover:bg-[#074a4f]"><Link to={trip.status === 'completed' ? `/trips/${trip.id}` : `/ai-guide?trip=${trip.id}`}>{trip.status === 'completed' ? 'Review trip' : 'Continue planning'} <span aria-hidden="true">&rarr;</span></Link></Button>{trip.status !== 'completed' && <Button asChild variant="outline" className="h-11 rounded-xl border-teal-200 text-teal-900"><Link to={`/ai-guide?trip=${trip.id}&journey=start`}>Start Journey</Link></Button>}<Link to={`/trips/${trip.id}`} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-teal-800 hover:underline">Open itinerary</Link></div>
+          <div className="mt-auto flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3"><Button variant="ghost" className="text-slate-600" onClick={() => beginEdit(trip)}>Edit details</Button><Button variant="ghost" className="text-red-700 hover:text-red-800" onClick={() => void removeTrip(trip)} disabled={remove.isPending}>Delete</Button></div>
         </div>
       </article>)}</div>}
-    <div className="flex items-center justify-between gap-3"><Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-sm text-slate-600">Page {page}</span><Button variant="outline" disabled={!list.data?.hasMore} onClick={() => setPage(page + 1)}>Next</Button></div>
+    {!list.isPending && !list.isError && matching.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3"><Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span className="text-sm text-slate-600">Page {currentPage} of {pageCount} · {matching.length} trips</span><Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></div>}
   </div>
 }

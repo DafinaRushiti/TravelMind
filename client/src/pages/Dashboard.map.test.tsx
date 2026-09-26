@@ -41,7 +41,7 @@ it('offers planning without inventing a trip when the account is empty', async (
   renderDashboard()
   expect(await screen.findByText('No upcoming trip yet')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide')
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('http://localhost:3000/api/favorites?page=1', expect.any(Object)))
 })
 
 it('switches between owned trips without mixing their stops', async () => {
@@ -59,6 +59,7 @@ it('switches between owned trips without mixing their stops', async () => {
   expect(await screen.findByText('Paris museum')).toBeInTheDocument()
   expect(screen.queryByText('Real saved stop')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Continue planning' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&day=day-2')
+  expect(screen.getByRole('link', { name: 'Start Journey' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&day=day-2&journey=start')
   expect(screen.getByRole('link', { name: 'View trip' })).toHaveAttribute('href', '/trips/trip-2?day=day-2')
 })
 

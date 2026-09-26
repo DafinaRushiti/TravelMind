@@ -10,6 +10,8 @@ Status: the first nine migrations through `20260923170005` were applied to hoste
 
 `20260924200000_ai_day_revision_proposals.sql` adds owner-scoped, expiring saved-day revision proposals and atomic, repeat-safe create/apply RPCs. It was applied to local Supabase on 2026-09-24; a focused real-token test passed for ownership, invalid IDs, denied direct writes, exact reorder/removal, stale and expired proposals, and retry safety. It was applied to the linked hosted TravelMind project on 2026-09-25. A follow-up hosted dry run reported no pending migrations.
 
+`20260926123000_five_stop_day_revisions.sql` raises the saved-day revision proposal limit to five mapped stops. It passed a local real-token create/apply test, then was applied to the linked hosted development project on 2026-09-26. The hosted dry run afterward reported no pending migrations.
+
 ## Connection string and local secrets
 
 The hosted development project reference is `wrwnrvmvimmtpcryfrqt`. This is an identifier, not a credential. The local CLI is linked to this project; inspect the target and migration list before future remote pushes.

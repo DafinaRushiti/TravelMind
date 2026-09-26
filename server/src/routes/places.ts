@@ -2,12 +2,13 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
-import { PlaceProviderError, searchPlaces } from '../services/place-service'
+import { PlaceProviderError, searchNamedPlaces, searchPlaces } from '../services/place-service'
 import { getPexelsPlaceImage } from '../services/pexels-place-image-service'
 import { DestinationProviderError, resolveDestinationCenter } from '../services/destination-service'
 import { AiToolError, executeAiTool } from '../services/ai-tool-service'
 import { getTrip, TripServiceError } from '../services/trip-service'
 import { nearDestination } from '../services/new-trip-day-service'
+import { previewTrip } from '../services/trip-preview-service'
 
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),
@@ -57,6 +58,21 @@ placesRouter.post('/discover', requireAuth, async (request, response) => {
     }
     if (cause instanceof PlaceProviderError && cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'PLACES_NOT_CONFIGURED', 'Place search is not configured.')
     sendError(response, 502, 'PLACES_UNAVAILABLE', 'Place search is temporarily unavailable.')
+  }
+})
+const namedPlaceSchema = discoverySchema.omit({ category: true }).extend({ name: z.string().trim().min(2).max(160) }).strict()
+placesRouter.post('/named', requireAuth, async (request, response) => {
+  const parsed = namedPlaceSchema.safeParse(request.body)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_PLACE_NAME', 'Enter a place name and verified destination.')
+  try {
+    const verified = await previewTrip(parsed.data)
+    const center = verified.destination
+    const result = await searchNamedPlaces(center.longitude, center.latitude, parsed.data.name)
+    response.json({ places: result.places.filter(place => nearDestination(place, center)) })
+  } catch (cause) {
+    if (cause instanceof DestinationProviderError) return sendError(response, cause.code === 'NOT_FOUND' ? 400 : cause.code === 'NOT_CONFIGURED' ? 503 : 502, 'DESTINATION_UNAVAILABLE', 'Destination verification is unavailable.')
+    if (cause instanceof PlaceProviderError && cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'PLACES_NOT_CONFIGURED', 'Place search is not configured.')
+    sendError(response, 502, 'PLACES_UNAVAILABLE', 'Named place search is temporarily unavailable.')
   }
 })
 placesRouter.get('/:id/image', requireAuth, async (request, response) => {

@@ -47,7 +47,8 @@ function App() {
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <AuthPage mode="login" />} />
       <Route path="/register" element={session ? <Navigate to="/" replace /> : <AuthPage mode="register" />} />
       <Route path="/" element={session ? <DashboardLayout><Dashboard session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
-      <Route path="/profile" element={session ? <ProfilePage session={session} /> : <Navigate to="/login" replace />} />
+      <Route path="/profile" element={session ? <DashboardLayout><ProfilePage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/settings" element={session ? <DashboardLayout><ProfilePage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/trips" element={session ? <DashboardLayout><TripsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/trips/:tripId" element={session ? <DashboardLayout><TripDetailsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/explore" element={session ? <DashboardLayout><Suspense fallback={<p role="status" className="p-8 text-slate-600">Loading Explore…</p>}><ExplorePage session={session} /></Suspense></DashboardLayout> : <Navigate to="/login" replace />} />
