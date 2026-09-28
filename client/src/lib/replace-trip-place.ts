@@ -1,3 +1,4 @@
+import { originRequest } from '../components/NewTripOriginPicker'
 import type { Session } from '@supabase/supabase-js'
 import { authenticatedRequest } from '../services/authenticated-api'
 import type { VerifiedTripPreview } from '../components/TripDestinationPreview'
@@ -15,7 +16,7 @@ export async function replaceTripPlace(session: Session, trip: VerifiedTripPrevi
   })
   const placeIds = current.items.map(item => item.place_id === result.target_place_id ? result.replacement.id : item.place_id)
   const planned = await authenticatedRequest<{ preview: DayPlanPreview }>(session, '/api/ai/new-trip/day-preview', {
-    method: 'POST', body: JSON.stringify({ ...selection, day_date: current.day_date, place_ids: placeIds,
+    method: 'POST', body: JSON.stringify({ ...selection, origin: originRequest(trip.origin), day_date: current.day_date, place_ids: placeIds,
       preferences: settings.preferences, constraints: settings.constraints,
       fixed_stops: fixed.map(item => ({ place_id: item.place_id, start_time: item.start_time, duration_minutes: item.duration_minutes })) }),
   })

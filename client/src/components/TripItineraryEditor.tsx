@@ -6,9 +6,8 @@ import { Button } from './ui/button'
 export function validateEditableTripPlans(plans: DayPlanPreview[], trip: VerifiedTripPreview): string | null {
   const dates = new Set(trip.days.map(day => day.date))
   const ids = new Set<string>()
-  let count = 0
   for (const plan of plans) {
-    if (!dates.has(plan.day_date) || plan.items.length > 4) return 'Choose up to four stops for each verified trip day.'
+    if (!dates.has(plan.day_date)) return 'Choose a verified trip day.'
     let previousEnd = 360
     for (const item of [...plan.items].sort((a, b) => a.start_time.localeCompare(b.start_time))) {
       if (ids.has(item.place_id)) return 'A place can appear only once in this trip preview.'
@@ -17,10 +16,9 @@ export function validateEditableTripPlans(plans: DayPlanPreview[], trip: Verifie
       const start = match ? Number(match[1]) * 60 + Number(match[2]) : -1
       if (start < previousEnd || !Number.isInteger(item.duration_minutes) || item.duration_minutes < 15 || item.duration_minutes > 240 || start + item.duration_minutes > 1380) return 'Resolve overlapping or invalid visit times before review.'
       previousEnd = start + item.duration_minutes
-      count += 1
     }
   }
-  return count > 20 ? 'This preview supports up to twenty stops.' : null
+  return null
 }
 
 export function TripItineraryEditor({ trip, plans, onChange }: { trip: VerifiedTripPreview; plans: DayPlanPreview[]; onChange: (plans: DayPlanPreview[]) => void }) {

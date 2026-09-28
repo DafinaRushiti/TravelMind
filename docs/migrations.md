@@ -73,3 +73,11 @@ These are future deployment instructions, not commands to execute during documen
 Prefer additive schema changes compatible with both the old and new API. Deploy the compatible migration before the API; remove old columns only in a later release. An application rollback does not undo SQL or recover deleted data. Before destructive changes, verify the available backup/export and restore procedure on a disposable database. Do not assume a paid backup or point-in-time recovery plan exists.
 
 Reference: [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations) and [CLI reference](https://supabase.com/docs/reference/cli/introduction), checked 2026-09-22.
+
+
+## Saved-plan hosted rollout (2026-09-28)
+20260927220000_saved_plan_proposals.sql was the only pending linked-project migration. The dry run listed only that file; the push succeeded, and a second dry run reported the remote database up to date with no pending migrations. It adds an owner-scoped proposal table and create/apply RPCs without rewriting existing trip rows. Signed-in hosted application smoke verification remains open.
+
+## Active saved-plan rollout (2026-09-28)
+
+20260928140000_active_saved_plan_additions.sql was the only pending linked-development migration. It replaces validation only, with no row changes or table/permission changes. Local real-token tests failed before it and passed after application: active journey progress, immutable existing visits, atomic two-day apply, owner denial, stale-snapshot rejection and repeat safety. The hosted push succeeded; the final dry run reports no pending migrations. This is database rollout evidence, not a hosted application deployment.

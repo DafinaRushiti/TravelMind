@@ -33,6 +33,37 @@ it('prepares automatic-mode review without applying the trip', async () => {
   expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/apply'), expect.anything())
 })
 
+it('requires an explicit walking-limit choice before preparing an over-limit draft', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ proposal }) })
+  global.fetch = fetchMock
+  const onEdit = jest.fn()
+  const plan = { ...dayPlan, max_walking_km: 2, route: { distanceMeters: 2560, durationSeconds: 1800, geometry: { type: 'LineString' as const, coordinates: [[2.17, 41.4], [2.18, 41.4]] as [number, number][] } } }
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NewTripConfirmation session={session} trip={trip} dayPlans={[plan]} autoPrepare onEdit={onEdit} onSaved={jest.fn()} /></MemoryRouter></QueryClientProvider>)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Prepare final review' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit stops in Plan' }))
+  expect(onEdit).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Allow 2.6 km on 2028-02-28' }))
+  await screen.findByRole('button', { name: 'Confirm and create trip' })
+  const payload = JSON.parse(fetchMock.mock.calls[0][1].body)
+  expect(payload.days[0].max_walking_km).toBe(2.6)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it('offers a new acceptance when final route verification measures a longer distance', async () => {
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce({ ok: false, json: async () => ({ error: { code: 'WALKING_LIMIT_UNVERIFIED', message: 'Updated route is 4 km.', details: { day_date: '2028-02-28', distance_meters: 4000 } } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ proposal }) })
+  const plan = { ...dayPlan, max_walking_km: 2, route: { distanceMeters: 2600, durationSeconds: 1800, geometry: { type: 'LineString' as const, coordinates: [[2.17, 41.4], [2.18, 41.4]] as [number, number][] } } }
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NewTripConfirmation session={session} trip={trip} dayPlans={[plan]} autoPrepare onSaved={jest.fn()} /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Allow 2.6 km on 2028-02-28' }))
+  const accept = await screen.findByRole('button', { name: 'Allow 4.0 km on 2028-02-28' })
+  expect(screen.getByRole('button', { name: 'Prepare final review' })).toBeDisabled()
+  fireEvent.click(accept)
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare final review' }))
+  await screen.findByRole('button', { name: 'Confirm and create trip' })
+})
+
 it('blocks confirmation of an expired snapshot and offers a status check', async () => {
   const expired = { ...proposal, expires_at: '2020-01-01T00:00:00Z' }
   const fetchMock = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/ai/new-trip/proposals')

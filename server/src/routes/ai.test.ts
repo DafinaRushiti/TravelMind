@@ -44,7 +44,7 @@ it('uses an owned trip as controlled context and finalizes the usage reservation
   expect(tripService.getTrip).toHaveBeenCalledWith({}, 'user-a', tripId)
   expect(aiService.askAiGuide).toHaveBeenCalledWith('Where should I go?', {
     destination: 'Barcelona', tripSummary: 'Trip dates 2026-10-01 through 2026-10-04; timezone Europe/Madrid.',
-  }, [], expect.any(AbortSignal))
+  }, [], expect.any(AbortSignal), 'en')
   expect(usageService.finishAiUsage).toHaveBeenCalledWith({}, reservationId, true)
 })
 
@@ -56,7 +56,7 @@ it('re-verifies an unsaved destination before allowing model-driven discovery', 
   expect(response.status).toBe(200)
   expect(response.body).toMatchObject({ reply: 'A verified museum is nearby.', destination_id: 'city-1', places: [{ id: 'geo-1' }] })
   expect(previewService.previewTrip).toHaveBeenCalledWith(selection)
-  expect(discover).toHaveBeenCalledWith('What can I see?', selection, { userId: 'user-a', db: {} }, [], expect.any(AbortSignal))
+  expect(discover).toHaveBeenCalledWith('What can I see?', selection, { userId: 'user-a', db: {} }, [], expect.any(AbortSignal), 'en')
   expect(usageService.finishAiUsage).toHaveBeenCalledWith({}, reservationId, true)
 })
 

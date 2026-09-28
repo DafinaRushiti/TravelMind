@@ -2,12 +2,87 @@ import type { AuthContext } from '../middleware/auth'
 import * as aiProvider from './ai-provider-request'
 import * as toolService from './ai-tool-service'
 import * as previewService from './trip-preview-service'
-import { discoveryCategories, selectAutomaticTripPlaces, validateAutomaticSelection } from './automatic-trip-planning-service'
+import { resolveRequestedPlaceMix } from './requested-place-mix-service'
+jest.mock('./requested-place-mix-service', () => ({ resolveRequestedPlaceMix: jest.fn().mockResolvedValue(null) }))
+import { discoveryCategories, recoverDefaultSelection, selectAutomaticTripPlaces, validateAutomaticSelection } from './automatic-trip-planning-service'
+
+it('recovers a five-day Tokyo selection without substituting extra restaurants for sights', () => {
+  const dates = Array.from({ length: 5 }, (_, index) => `2026-10-0${index + 1}`)
+  const candidates = [
+    ...Array.from({ length: 12 }, (_, index) => ({ ...places[1], id: `restaurant-${index}`, category: 'catering.restaurant.japanese' })),
+    ...Array.from({ length: 6 }, (_, index) => ({ ...places[1], id: `cafe-${index}`, category: 'catering.cafe.coffee' })),
+    ...Array.from({ length: 10 }, (_, index) => ({ ...places[1], id: `sight-${index}`, category: 'tourism.sights.memorial' })),
+  ]
+  const result = recoverDefaultSelection(dates, candidates, 8)
+  expect(result).toHaveLength(5)
+  for (const day of result) {
+    expect(day.place_ids).toHaveLength(5)
+    expect(day.place_ids.filter(id => id.startsWith('restaurant'))).toHaveLength(2)
+    expect(day.place_ids.filter(id => id.startsWith('cafe'))).toHaveLength(1)
+    expect(day.place_ids.filter(id => id.startsWith('sight'))).toHaveLength(2)
+  }
+})
 
 const places = [
   { id: 'mall-1', name: 'Verified mall', latitude: 45.46, longitude: 9.19, category: 'commercial.shopping_mall', address: 'Milan', provider: 'Geoapify' as const, attribution: 'Geoapify' },
   { id: 'sight-1', name: 'Verified sight', latitude: 45.47, longitude: 9.18, category: 'tourism.sights', address: 'Milan', provider: 'Geoapify' as const, attribution: 'Geoapify' },
 ]
+
+it('rejects a cafe replacing a requested sight even when the exact stop count is correct', () => {
+  const options = ['catering.restaurant', 'catering.restaurant', 'catering.cafe', 'catering.cafe', 'tourism.sights'].map((category, index) => ({ ...places[1], id: `mix-${index}`, category }))
+  expect(() => validateAutomaticSelection({ days: [{ date: '2028-10-02', place_ids: options.map(p => p.id) }] }, ['2028-10-02'], options, 5, [], [], true, { meals: 2, cafes: 1, sights: 2 })).toThrow('INVALID_OUTPUT')
+})
+
+it('validates category quantities on every day and accepts a cafes-only mix', () => {
+  const options = ['catering.cafe', 'catering.cafe', 'tourism.sights', 'tourism.sights'].map((category, index) => ({ ...places[1], id: `coffee-${index}`, category }))
+  const mix = { meals: 0, cafes: 2, sights: 2 }
+  expect(validateAutomaticSelection({ days: [{ date: '2028-10-02', place_ids: options.map(p => p.id) }] }, ['2028-10-02'], options, 4, [], [], true, mix)).toHaveLength(1)
+  const second = options.map(p => ({ ...p, id: p.id + '-next', category: 'catering.restaurant' }))
+  expect(() => validateAutomaticSelection({ days: [{ date: '2028-10-02', place_ids: options.map(p => p.id) }, { date: '2028-10-03', place_ids: second.map(p => p.id) }] }, ['2028-10-02', '2028-10-03'], [...options, ...second], 4, [], [], true, mix)).toThrow('INVALID_OUTPUT')
+})
+
+it('repairs a category-invalid selection rather than accepting its correct total count', async () => {
+  const key = process.env.OPENROUTER_API_KEY
+  const model = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  const options = ['catering.restaurant', 'catering.restaurant', 'catering.cafe', 'catering.cafe', 'tourism.sights', 'tourism.sights'].map((category, index) => ({ ...places[1], id: `repair-${index}`, category }))
+  try {
+    jest.mocked(resolveRequestedPlaceMix).mockResolvedValueOnce({ meals: 2, cafes: 1, sights: 2 })
+    jest.spyOn(previewService, 'previewTrip').mockResolvedValue({ destination: { id: 'city-1', name: 'Milan', country: 'Italy', latitude: 45.46, longitude: 9.19, provider: 'Mapbox', timezone: 'Europe/Rome' }, days: [{ date: '2028-10-02', day_number: 1 }], saved: false })
+    jest.spyOn(toolService, 'executeAiTool').mockImplementation(async (_auth, call) => {
+      const parsed = toolService.aiToolRequestSchema.parse(call)
+      if (parsed.name !== 'discover_destination_places') throw new Error('Wrong tool')
+      const category = parsed.arguments.category === 'restaurants' ? 'catering.restaurant' : parsed.arguments.category === 'cafes' ? 'catering.cafe' : 'tourism.sights'
+      return { tool: parsed.name, places: options.filter(place => place.category === category), destination: {} } as never
+    })
+    const response = (ids: string[]) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [{ date: '2028-10-02', place_ids: ids }] }) } }] }) } as Response)
+    const provider = jest.spyOn(aiProvider, 'fetchAiProvider').mockResolvedValueOnce(response(['p1', 'p2', 'p3', 'p4', 'p5'])).mockResolvedValueOnce(response(['p1', 'p2', 'p3', 'p5', 'p6']))
+    const result = await selectAutomaticTripPlaces({ userId: 'user', db: {} } as AuthContext, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['one cafe, two sights, breakfast and dinner'], pace: 'balanced', target_stops_per_day: 5 })
+    expect(provider).toHaveBeenCalledTimes(2)
+    expect(result.places.filter(p => p.category.startsWith('tourism.sights'))).toHaveLength(2)
+    expect(result.places.filter(p => p.category.startsWith('catering.cafe'))).toHaveLength(1)
+  } finally {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key
+    if (model === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = model
+    jest.restoreAllMocks()
+  }
+})
+
+it.each([
+  { label: 'missing day', value: { days: [{ date: '2028-10-02', place_ids: ['mall-1'] }] } },
+  { label: 'duplicate day', value: { days: [{ date: '2028-10-02', place_ids: ['mall-1'] }, { date: '2028-10-02', place_ids: ['sight-1'] }] } },
+  { label: 'outside trip dates', value: { days: [{ date: '2028-10-01', place_ids: ['mall-1'] }, { date: '2028-10-03', place_ids: ['sight-1'] }] } },
+  { label: 'empty selection', value: { days: [{ date: '2028-10-02', place_ids: [] }, { date: '2028-10-03', place_ids: ['sight-1'] }] } },
+  { label: 'missing selection field', value: { days: [{ date: '2028-10-02' }, { date: '2028-10-03', place_ids: ['sight-1'] }] } },
+  { label: 'non-string provider reference', value: { days: [{ date: '2028-10-02', place_ids: [123] }, { date: '2028-10-03', place_ids: ['sight-1'] }] } },
+])('rejects a selection with $label before it becomes a trip proposal', ({ value }) => {
+  expect(() => validateAutomaticSelection(value, ['2028-10-02', '2028-10-03'], places, 1)).toThrow('INVALID_OUTPUT')
+})
+
+it('orders a valid multi-day result chronologically without moving places to another day', () => {
+  expect(validateAutomaticSelection({ days: [{ date: '2028-10-03', place_ids: ['sight-1'] }, { date: '2028-10-02', place_ids: ['mall-1'] }] }, ['2028-10-02', '2028-10-03'], places, 1)).toEqual([{ date: '2028-10-02', place_ids: ['mall-1'] }, { date: '2028-10-03', place_ids: ['sight-1'] }])
+})
 
 it('searches food, malls, and sights when requested', () => {
   expect(discoveryCategories(['monuments', 'malls', 'local food'])).toEqual(['restaurants', 'shopping', 'sights'])
@@ -18,6 +93,17 @@ it('accepts bounded verified choices for each day', () => {
     { date: '2028-10-02', place_ids: ['mall-1'] },
     { date: '2028-10-03', place_ids: ['sight-1'] },
   ] }, ['2028-10-02', '2028-10-03'], places, 2)).toHaveLength(2)
+})
+
+it('requires five distinct verified places on each day when requested and preserves prior stops', () => {
+  const options = Array.from({ length: 10 }, (_, index) => ({ ...places[0], id: `place-${index}` }))
+  const days = [
+    { date: '2028-10-02', place_ids: options.slice(0, 5).map(place => place.id) },
+    { date: '2028-10-03', place_ids: options.slice(5).map(place => place.id) },
+  ]
+  expect(validateAutomaticSelection({ days }, ['2028-10-02', '2028-10-03'], options, 5, [], [{ day_date: '2028-10-02', place_id: 'place-0' }], true)).toHaveLength(2)
+  expect(() => validateAutomaticSelection({ days: [days[0], { ...days[1], place_ids: days[1].place_ids.slice(0, 4) }] }, ['2028-10-02', '2028-10-03'], options, 5, [], [], true)).toThrow('INVALID_OUTPUT')
+  expect(() => validateAutomaticSelection({ days }, ['2028-10-02', '2028-10-03'], options, 5, [], [{ day_date: '2028-10-03', place_id: 'place-0' }], true)).toThrow('INVALID_OUTPUT')
 })
 
 it('requires a fixed place on its reported date', () => {
@@ -56,7 +142,7 @@ it('gives the model only verified candidates and returns only validated IDs', as
       .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: '{"days":[' } }] }) } as Response)
       .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [{ date: '2028-10-02', place_ids: ['p1', 'p2'] }] }) } }] }) } as Response)
     const auth = { userId: 'user-a', db: {} } as AuthContext
-    const result = await selectAutomaticTripPlaces(auth, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['malls'], pace: 'balanced' })
+    const result = await selectAutomaticTripPlaces(auth, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['malls'], pace: 'balanced', target_stops_per_day: 2 })
     expect(result.days[0].place_ids).toEqual(['mall-1', 'sight-1'])
     expect(provider).toHaveBeenCalledTimes(2)
     const request = JSON.parse(String(provider.mock.calls[0][0].body)) as { messages: { content: string }[] }
@@ -65,10 +151,48 @@ it('gives the model only verified candidates and returns only validated IDs', as
     expect(discover).toHaveBeenCalledTimes(2)
     expect(discover).toHaveBeenCalledWith(auth, expect.objectContaining({ name: 'discover_destination_places', arguments: expect.objectContaining({ category: 'shopping' }) }))
     provider.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [{ date: '2028-10-02', place_ids: ['p1'] }] }) } }] }) } as Response)
-    const replanned = await selectAutomaticTripPlaces(auth, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['malls'], pace: 'balanced', excluded_place_ids: ['mall-1'] })
+    const replanned = await selectAutomaticTripPlaces(auth, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['malls'], pace: 'balanced', target_stops_per_day: 1, excluded_place_ids: ['mall-1'] })
     expect(replanned.days[0].place_ids).toEqual(['sight-1'])
     const followup = JSON.parse(String(provider.mock.calls[2][0].body)) as { messages: { content: string }[] }
     expect(followup.messages[1].content).not.toContain('Verified mall')
+  } finally {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key
+    if (model === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = model
+    jest.restoreAllMocks()
+  }
+})
+
+it('accepts seven verified stops on each of three days, beyond the previous total limit', () => {
+  const options = Array.from({ length: 21 }, (_, index) => ({ ...places[1], id: `larger-${index}` }))
+  const dates = ['2028-10-02', '2028-10-03', '2028-10-04']
+  const days = dates.map((date, index) => ({ date, place_ids: options.slice(index * 7, index * 7 + 7).map(place => place.id) }))
+  expect(validateAutomaticSelection({ days }, dates, options, 7, [], [], true)).toHaveLength(3)
+})
+
+it('defaults to eight verified stops with two meals, one coffee and five sights', async () => {
+  const key = process.env.OPENROUTER_API_KEY
+  const model = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  const options = Array.from({ length: 8 }, (_, index) => ({ ...places[1], id: `default-${index}`, category: index < 2 ? 'catering.restaurant' : index === 2 ? 'catering.cafe' : 'tourism.sights' }))
+  try {
+    jest.spyOn(previewService, 'previewTrip').mockResolvedValue({ destination: { id: 'city-1', name: 'Milan', country: 'Italy', latitude: 45.46, longitude: 9.19, provider: 'Mapbox', timezone: 'Europe/Rome' }, days: [{ date: '2028-10-02', day_number: 1 }], saved: false })
+    jest.spyOn(toolService, 'executeAiTool').mockImplementation(async (_auth, call) => {
+      const parsed = toolService.aiToolRequestSchema.parse(call)
+      if (parsed.name !== 'discover_destination_places') throw new Error('Wrong tool')
+      const category = parsed.arguments.category === 'restaurants' ? 'catering.restaurant' : parsed.arguments.category === 'cafes' ? 'catering.cafe' : 'tourism.sights'
+      return { tool: parsed.name, places: options.filter(place => place.category === category), destination: {} } as never
+    })
+    const provider = jest.spyOn(aiProvider, 'fetchAiProvider').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [{ date: '2028-10-02', place_ids: options.map((_, index) => `p${index + 1}`) }] }) } }] }) } as Response)
+    const result = await selectAutomaticTripPlaces({ userId: 'user', db: {} } as AuthContext, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: [], pace: null })
+    expect(result.days[0].place_ids).toHaveLength(8)
+    const prompt = JSON.parse(String(provider.mock.calls[0][0].body)).messages[1].content
+    expect(JSON.parse(prompt).dailyMix).toEqual({ meals: 2, coffee: 1, sights: 5 })
+    provider.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [{ date: '2028-10-02', place_ids: ['p1', 'p2', 'p4'] }] }) } }] }) } as Response)
+    await selectAutomaticTripPlaces({ userId: 'user', db: {} } as AuthContext, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: '2028-10-02', end_date: '2028-10-02', interests: ['breakfast at 08:30', 'one sight', 'dinner at 18:00'], pace: null, target_stops_per_day: 3 })
+    const exactPrompt = JSON.parse(JSON.parse(String(provider.mock.calls[1][0].body)).messages[1].content)
+    expect(exactPrompt.dailyMix).toBeNull()
+    expect(exactPrompt.interests).toContain('one sight')
   } finally {
     if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key
     if (model === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = model

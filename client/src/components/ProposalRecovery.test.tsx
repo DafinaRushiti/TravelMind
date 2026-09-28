@@ -13,6 +13,14 @@ function mount() { return render(<QueryClientProvider client={new QueryClient()}
 
 beforeEach(() => sessionStorage.clear())
 
+it('shows the reviewed starting place and return choice when recovering confirmation', async () => {
+  rememberProposal('user-a', { kind: 'new-trip', id })
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ proposal: { ...newTrip, origin: { name: 'Test Hotel', address: 'Barcelona', return_to_origin: true } } }) })
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Check new trip status' }))
+  expect(await screen.findByText(/Start each day at Test Hotel/)).toHaveTextContent('Includes a return walk.')
+})
+
 it('recovers an exact new-trip snapshot after refresh and requires a status check before confirmation', async () => {
   rememberProposal('user-a', { kind: 'new-trip', id })
   const fetchMock = jest.fn().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.endsWith('/apply') ? { proposal: { status: 'applied' } } : { proposal: newTrip } }))

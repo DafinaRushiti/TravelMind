@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Brand } from '../components/Brand'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { PasswordInput } from '../components/PasswordInput'
 import { supabase } from '../lib/supabase'
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -13,6 +14,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState(false)
+  const [resent, setResent] = useState(false)
   const registering = mode === 'register'
 
   function connectionFailure(cause: unknown) {
@@ -31,7 +33,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       if (registering) {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(), password,
-          options: { data: { full_name: name.trim() } },
+          options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/login` },
         })
         if (authError) throw authError
         if (data.session) navigate('/', { replace: true })
@@ -74,12 +76,19 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{registering ? 'Create your account' : 'Sign in to your account'}</h1>
           <p className="mt-3 text-slate-600">{registering ? 'Start planning memorable trips in one place.' : 'Continue planning your next adventure.'}</p>
           {confirmation ? (
-            <div role="status" className="mt-8 rounded-xl border border-teal-200 bg-teal-50 p-5 text-teal-900">Check your email to confirm your account, then sign in. <Link className="font-semibold underline" to="/login">Go to sign in</Link></div>
+            <div role="status" className="mt-8 rounded-xl border border-teal-200 bg-teal-50 p-5 text-teal-900">Check your email to confirm your account, then sign in. <Link className="font-semibold underline" to="/login">Go to sign in</Link><Button type="button" variant="outline" className="mt-4" disabled={busy || resent} onClick={async () => {
+              if (!supabase) return
+              setBusy(true); setError('')
+              try { const result = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: window.location.origin + '/login' } }); if (result.error) throw result.error; setResent(true) }
+              catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not resend the email. Try again.') }
+              finally { setBusy(false) }
+            }}>{resent ? 'Confirmation email sent' : busy ? 'Sending…' : 'Resend confirmation'}</Button>{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}</div>
           ) : (
             <form onSubmit={submit} className="mt-8 space-y-5">
               {registering && <label className="block text-sm font-semibold text-slate-700">Full name<Input className="mt-2 h-12 bg-white" value={name} onChange={event => setName(event.target.value)} autoComplete="name" required /></label>}
               <label className="block text-sm font-semibold text-slate-700">Email address<Input className="mt-2 h-12 bg-white" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
-              <label className="block text-sm font-semibold text-slate-700">Password<Input className="mt-2 h-12 bg-white" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 12 : undefined} required /></label>
+              <div><label htmlFor="password" className="block text-sm font-semibold text-slate-700">Password</label><PasswordInput value={password} onChange={setPassword} newPassword={registering} /></div>
+              {!registering && <Link to="/forgot-password" className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800">Forgot password?</Link>}
               {registering && <p className="text-xs text-slate-500">Use at least 12 characters.</p>}
               {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
               <Button className="h-12 w-full rounded-xl bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}</Button>

@@ -3,20 +3,20 @@
 @tailwind utilities;
 
 :root {
-  --background: 210 40% 98%;
+  --background: 40 25% 97%;
   --foreground: 222 47% 11%;
-  --primary: 186 78% 25%;
+  --primary: 183 75% 23%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 192 43% 92%;
+  --secondary: 166 28% 92%;
   --secondary-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
+  --muted: 180 12% 96%;
   --muted-foreground: 215 16% 47%;
-  --accent: 192 43% 92%;
+  --accent: 166 28% 92%;
   --accent-foreground: 222 47% 11%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
+  --border: 180 12% 87%;
+  --input: 180 12% 87%;
   --ring: 186 78% 25%;
   --radius: 0.75rem;
 }
@@ -26,7 +26,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  background: #f1f5f9;
+  background: hsl(var(--background));
 }
 
 * {
@@ -57,4 +57,36 @@ input {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Keep Chromium's open workspace pickers inside the responsive viewport.
+   Browsers without customizable selects retain their native device picker. */
+@supports (appearance: base-select) {
+  .workspace-picker,
+  .workspace-picker::picker(select) {
+    appearance: base-select;
+  }
+  .workspace-picker::picker(select) {
+    width: anchor-size(width);
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+    max-height: min(320px, 45dvh);
+    overflow-y: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: white;
+    color: #334155;
+    padding: 4px;
+    font: inherit;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+  }
+  .workspace-picker option {
+    min-width: 0;
+    padding: 10px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace-picker option:checked { background: #e4f1ef; }
+  .workspace-picker option:hover { background: #f0fdfa; }
 }

@@ -32,12 +32,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }, [menuOpen])
 
   return (
-    <div className={`flex min-w-0 bg-[#e8efeb] text-slate-950 ${isWorkspace ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
+    <div className={`flex min-w-0 bg-background text-slate-950 ${isWorkspace ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
       {menuOpen && <button type="button" className="fixed inset-0 z-30 bg-slate-950/35 md:hidden" aria-label="Close menu overlay" onClick={() => setMenuOpen(false)} />}
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} closeButtonRef={closeButtonRef} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header compact={isWorkspace} onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} menuButtonRef={menuButtonRef} />
-        <main className={`min-w-0 flex-1 bg-[radial-gradient(ellipse_at_top_right,_#d1e9e3_0%,_#edf2eb_42%,_#f4f0e8_100%)] ${isWorkspace ? 'min-h-0 overflow-hidden p-2 sm:p-3' : 'overflow-x-hidden p-3 sm:p-5 lg:p-7'}`}>{children}</main>
+        <main className={`min-w-0 flex-1 bg-[radial-gradient(ellipse_at_top_right,_#e0efea_0%,_#f7f6f2_65%)] ${isWorkspace ? 'min-h-0 overflow-hidden p-2 sm:p-3' : 'overflow-x-hidden p-3 sm:p-5 lg:p-7'}`}>{children}</main>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 # Implemented database schema
 
-Status: migrations through `20260926123000_five_stop_day_revisions.sql` are applied to linked hosted TravelMind. A hosted dry run on 2026-09-26 reported no pending migrations. New-trip proposal creation/application passed local real-token tests and signed-in hosted API and React confirmation UI integration checks. The journey migrations passed local schema lint, real-token tests, and a signed-in local browser journey; a signed-in hosted application smoke check remains a release task.
+Status: migrations through `20260927170000_journey_fixed_stop_position.sql` are applied to linked hosted development TravelMind. A hosted dry run on 2026-09-27 reported no pending migrations. New-trip proposal creation/application passed local real-token tests and signed-in hosted API and React confirmation UI integration checks. The journey migrations passed local schema lint, real-token tests, and a signed-in local browser journey; a signed-in hosted application smoke check remains a release task.
 
 ## Active journey
 
@@ -91,7 +91,49 @@ Migration `supabase/migrations/20260923170005_itinerary_places.sql` adds nullabl
 
 Migration `20260924190000_ai_multi_day_trip_proposals.sql` adds nullable `multi_day_operations` to the same table. A new owner-scoped `create_ai_multi_day_trip_proposal` RPC stores one to twenty distinct place snapshots across verified trip dates, at most four per day. The private validator checks each day independently for time ordering and overlap and rejects repeated place IDs across the trip. The existing apply RPC now handles either proposal shape, inserting all accepted stops into their matching trip days in one transaction; rollback and repeat-safe confirmation remain intact. The old one-day RPC and existing rows continue to work. The migration was applied and linted locally, passed real-token multi-day ownership, rollback, and idempotence tests, and was applied to linked hosted TravelMind on 2026-09-24.
 
+Migration `20260927124000_five_stop_new_trip_days.sql` raises the new-trip proposal snapshot and per-day validator limit to five stops while retaining the twenty-stop total, place uniqueness, time ordering, owner checks, and exact confirmation. Local real-token tests applied a five-stop day and rejected a sixth. The migration was applied to the linked hosted development project on 2026-09-27.
+
 Migration `20260925100000_fixed_trip_commitments.sql` adds `trip_items.is_fixed` (default false) and `ai_new_trip_proposals.fixed_commitments` (default empty array). It does not create a separate multi-day table. The new owner-scoped multi-day proposal RPC checks that every reported fixed date, place, time, and duration exactly matches a proposed stop. The apply RPC persists those matching stops with `is_fixed = true`; older proposals and flexible stops continue to work. `set_trip_item_fixed` changes the flag on an owned stop under the trip revision lock. Direct table writes remain closed to ordinary users. Local real-token proposal tests passed, the migration was applied to linked hosted TravelMind on 2026-09-25, and a subsequent hosted dry run found no pending migrations.
 # Five-stop saved-day revision migration
 
 `20260926123000_five_stop_day_revisions.sql` raises the owner-scoped saved-day revision proposal limit from four to five operations and updates its apply function to accept the fifth mapped stop. It passed local migration and real-token database tests. It was applied to linked hosted Supabase on 2026-09-26; a subsequent dry run reported no pending migrations.
+
+## Shared Pexels photo metadata cache
+
+Migration `20260927120000_pexels_photo_cache.sql` adds `public.pexels_photo_cache`, keyed by normalized place or destination search key. It stores only the selected image URL, alt text, photographer/source attribution and expiry, or a negative result; it does not copy image files or store the Pexels API key. Positive entries expire after 24 hours and negative entries after one hour. RLS is enabled and ordinary authenticated/anonymous access is revoked; only the server-only Supabase service role can read or write it. The API retains a bounded in-memory fallback when the shared cache is not configured or unavailable. This migration is applied to hosted development; the server-only key has not been configured for shared-cache use.
+
+## Optional trip origins and journey adaptation
+
+`20260927121000_trip_origins.sql` adds one optional `trip_origins` row per owned trip, storing the reviewed Geoapify place ID, name, address, coordinates, kind (`stay` or `start`), and provider attribution. Owner RLS permits reads; ordinary direct writes are denied. Authenticated set/clear RPCs check trip ownership and the expected trip revision in a transaction. Express re-verifies a Geoapify search choice before calling set. No origin is created automatically.
+
+`20260927122000_journey_adaptation_guard.sql` adds a nullable journey revision and locked-stop snapshot to `ai_day_revision_proposals`. A journey-only creation RPC snapshots visited/skipped and fixed stops. The apply trigger rejects a changed journey revision or a changed locked stop after the proposal operations run, rolling back the whole apply transaction. `20260927123000_fix_journey_adaptation_match.sql` corrects JSONB comparison of locked stops during creation. A local real-token test covers ownership, rejection of removing a visited stop, stale progress, and a successful remaining-stop removal. Both migrations are applied to hosted development.
+
+
+## Flexible planner migration
+
+`20260927140000_flexible_planner_stop_counts.sql` removes the five-stop operation and twenty-stop multi-day constraints and corresponding private validator count checks. Nonempty arrays, exact operation shapes, unique IDs, valid day ranges and nonoverlapping visit times remain mandatory. Saved-day revision creation now accepts all mapped stops instead of at most five. Existing RLS, ownership, expiry, atomic confirmation, revision and journey-lock checks are preserved. Applied locally and to hosted development on 2026-09-27; a real-token local test confirms 24 stops over three days and existing journey guards.
+
+## New-trip origin snapshots and explicit return choice
+
+Migration `20260927160000_new_trip_origins.sql` adds nullable validated JSON `ai_new_trip_proposals.origin` and `trip_origins.return_to_origin boolean not null default false`. Origin snapshots require typed query/name/address/provider ID, finite in-range latitude/longitude, stay/start kind, Geoapify provider and a boolean return choice. They are checked both at creation and application. Ordinary table writes remain closed and existing ownership RLS is retained.
+
+`create_ai_multi_day_trip_proposal_with_origin` wraps the existing owned, validated multi-day/fixed-commitment creator and stores the origin in the same transaction. `apply_ai_new_trip_proposal` inserts the reviewed origin inside its existing atomic trip/day/item save, with revision 1. Applied proposals return their original result on retry without changing an origin edited afterward. `set_trip_origin_with_return` wraps the existing owner/revision-checked saved-trip origin mutation and records the separate return flag atomically. The original set/clear RPC signatures remain compatible. Private functions have fixed search paths; anonymous execution is revoked. The validation function also permits service-role maintenance of proposals.
+
+Applied to local and hosted development on 2026-09-27. Real-token local tests verified atomic confirmation, cross-user read/apply denial, invalid typed fields, revision checks, origin removal and idempotent retry behavior.
+
+### Fixed booking positions during journey adaptation
+
+`20260927170000_journey_fixed_stop_position.sql` updates the atomic adaptation apply trigger. It still verifies the owned journey revision and the existence, time, duration and fixed flag of every locked stop. Completed (visited/skipped) stops also retain their old position; an unfinished fixed booking may shift its list index when an earlier flexible stop is removed. The transaction keeps its booking details unchanged. Local real-token tests cover rejection of fixed-time edits, gap closure before a booking, preservation of visited progress and idempotent application.
+
+The fixed-position correction is applied locally and to linked hosted development on 2026-09-27. Application deployment remains a separate release check.
+
+### Saved-trip mixed-day proposals
+
+`20260927220000_saved_plan_proposals.sql` creates owner-only `ai_saved_plan_proposals` with no direct client writes. Owner-checked functions create a 20-minute review and apply all included days atomically with one trip revision increment. Validation checks day membership, existing item identity, unchanged timed visits, verified snapshot shape, nonoverlapping times, and absence of active journeys. Repeat apply is idempotent. A local real-token Supabase test passed for two-day saving, an existing untimed stop, and cross-user denial. Applied locally; automatic approval review rejected applying this persistent migration to linked hosted development without explicit user deployment authorization.
+
+
+Hosted rollout update (2026-09-28): 20260927220000_saved_plan_proposals.sql applied to linked development Supabase; follow-up dry run shows no pending migrations. Signed-in hosted application smoke verification remains open.
+
+### Active saved-plan validation - 2026-09-28
+
+Migration 20260928140000_active_saved_plan_additions.sql replaces private.validate_saved_plan without changing tables, RLS, grants or existing rows. Existing owned-trip locks shared with journey actions protect snapshot validation during create/apply. Started days require the reviewed journey revision, current_item_id and progress to match current state, and full_schedule must begin with every existing item ID in existing position order. Existing scheduled times/durations remain immutable. New visits follow the retained journey. Missing/stale snapshots, reordered/dropped visits and foreign-owner applies are rejected; inactive days still accept null/no journey snapshot. Applying the proposal uses the existing atomic function, retains journey state and marks its itinerary as changed for explicit resume. Local real-token tests pass, including multi-day rollback on stale progress and idempotent apply. Applied locally and to linked development; final remote dry run has no pending migrations.

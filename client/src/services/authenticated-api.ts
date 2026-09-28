@@ -1,6 +1,10 @@
 import type { Session } from '@supabase/supabase-js'
 import { apiUrl } from '../lib/api'
 
+export class ApiRequestError extends Error {
+  constructor(message: string, public readonly code?: string, public readonly details?: unknown) { super(message) }
+}
+
 export async function authenticatedRequest<T>(session: Session, path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${apiUrl}${path}`, {
     ...options,
@@ -8,11 +12,15 @@ export async function authenticatedRequest<T>(session: Session, path: string, op
   })
   if (!response.ok) {
     let message = 'The request could not be completed. Please try again.'
+    let code: string | undefined
+    let details: unknown
     try {
-      const body = await response.json() as { error?: { message?: string } }
+      const body = await response.json() as { error?: { message?: string; code?: string; details?: unknown } }
       if (body.error?.message) message = body.error.message
+      code = body.error?.code
+      details = body.error?.details
     } catch { /* Keep the safe fallback. */ }
-    throw new Error(message)
+    throw new ApiRequestError(message, code, details)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }

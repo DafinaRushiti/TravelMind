@@ -40,7 +40,7 @@ it('offers planning without inventing a trip when the account is empty', async (
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ trips: [], hasMore: false }) })
   renderDashboard()
   expect(await screen.findByText('No upcoming trip yet')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide')
+  expect(screen.getByRole('link', { name: /Plan with AI Guide/ })).toHaveAttribute('href', '/ai-guide')
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('http://localhost:3000/api/favorites?page=1', expect.any(Object)))
 })
 
@@ -58,9 +58,9 @@ it('switches between owned trips without mixing their stops', async () => {
   fireEvent.change(screen.getByLabelText('Switch trip'), { target: { value: 'trip-2' } })
   expect(await screen.findByText('Paris museum')).toBeInTheDocument()
   expect(screen.queryByText('Real saved stop')).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Continue planning' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&day=day-2')
-  expect(screen.getByRole('link', { name: 'Start Journey' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&day=day-2&journey=start')
-  expect(screen.getByRole('link', { name: 'View trip' })).toHaveAttribute('href', '/trips/trip-2?day=day-2')
+  expect(screen.getByRole('link', { name: 'Continue planning' })).toHaveAttribute('href', '/ai-guide?trip=trip-2&view=guide&day=day-2')
+  expect(screen.queryByRole('link', { name: 'Start Journey' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /View itinerary/ })).toHaveAttribute('href', '/ai-guide?trip=trip-2&view=plan&day=day-2')
 })
 
 it('shows a verified walking route only from the selected saved day', async () => {

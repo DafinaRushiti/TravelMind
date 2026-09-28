@@ -7,7 +7,7 @@ import { getPlaceDetails } from './place-service'
 import { previewTrip, type TripPreviewInput } from './trip-preview-service'
 
 const category = z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping'])
-const intentSchema = z.object({ target: z.string().regex(/^s[1-4]$/), category }).strict()
+const intentSchema = z.object({ target: z.string().regex(/^s[1-9]\d*$/), category }).strict()
 const choiceSchema = z.object({ replacement: z.string().regex(/^p(?:[1-9]|1\d|20)$/) }).strict()
 const completionSchema = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().min(1).max(3000) }) })).min(1) })
 

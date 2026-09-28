@@ -4,13 +4,14 @@ import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { mapboxToken } from '../lib/mapbox-config'
 
-export interface MapPlace { id: string; name: string; longitude: number; latitude: number }
+export interface MapPlace { id: string; name: string; longitude: number; latitude: number; number?: number; kind?: 'origin' | 'finish' | 'origin-finish' }
 export interface MapRoute { type: 'LineString'; coordinates: [number, number][] }
 
-export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, route = null, visible = true, renderSelectedPlace }: {
+export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange, route = null, visible = true, renderSelectedPlace, numbered = false }: {
   center: [number, number]; places: MapPlace[]; selectedId: string | null;
   onSelect: (id: string) => void; onCenterChange: (center: [number, number]) => void; route?: MapRoute | null; visible?: boolean;
   renderSelectedPlace?: (place: MapPlace) => ReactNode;
+  numbered?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
@@ -76,13 +77,14 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
     popupRef.current?.remove()
     popupRef.current = null
     markerRefs.current.forEach(marker => marker.remove())
-    markerRefs.current = places.map(place => {
+    markerRefs.current = places.map((place, index) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = `size-9 rounded-full border-2 border-white shadow-lg ${place.id === selectedId ? 'bg-orange-500' : 'bg-teal-700'}`
-      button.textContent = '●'
+      button.className = `size-9 rounded-full border-2 border-white shadow-lg ${place.kind?.startsWith('origin') ? 'bg-sky-700' : place.kind === 'finish' ? 'bg-orange-600' : place.id === selectedId ? 'bg-orange-500' : 'bg-teal-700'}`
+      button.textContent = place.kind === 'origin-finish' ? 'S\u2691' : place.kind === 'origin' ? 'S' : place.kind === 'finish' ? '\u2691' : place.number !== undefined ? String(place.number) : numbered ? String(index + 1) : '?'
+      button.style.fontWeight = '700'
       button.style.color = 'white'
-      button.setAttribute('aria-label', `Select ${place.name} on map`)
+      button.setAttribute('aria-label', `${place.kind === 'origin-finish' ? 'Start and finish marker' : place.kind === 'origin' ? 'Start marker' : place.kind === 'finish' ? 'Finish marker' : 'Select'} ${place.name} on map`)
       button.addEventListener('click', event => { event.stopPropagation(); onSelect(place.id) })
       const marker = new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
       // Mapbox assigns role="img" to custom marker elements; retain button semantics.
@@ -98,7 +100,7 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       if (!route) map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
     }
     return () => { popupRef.current?.remove(); popupRef.current = null; markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = [] }
-  }, [places, selectedId, onSelect, route])
+  }, [places, selectedId, onSelect, route, numbered])
 
   if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">Map setup pending: add a public Mapbox token to client/.env and restart Vite.</div>
   return <><div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />{selectedPlace && renderSelectedPlace && createPortal(renderSelectedPlace(selectedPlace), popupContent)}</>

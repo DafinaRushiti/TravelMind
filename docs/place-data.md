@@ -63,3 +63,39 @@ Geoapify Free is the selected saved-POI provider under ADR 0004. Mapbox remains 
 The original `trip_items` and `favorites` place fields are provisional. Use the narrow Geoapify fields and attribution in ADR 0004; do not assume a Mapbox Search Box ID, re-fetch, or copied text avoids Mapbox's storage restrictions. Avoid durable provider payload logs.
 
 Record the source/API, permitted fields, retrieval timestamp, and attribution requirements in `docs/database.md` when the place schema is implemented. Keep access behind a small place service; a generalized multi-provider framework is unnecessary.
+
+## Guide coverage refinement, 2026-09-27
+
+Name searches now include the city and country and recognize Prishtina/Pristina spelling variants. An exact-title article without coordinates can qualify when its excerpt explicitly names the trip city; conflicting coordinates still reject a match. A failed nearby lookup no longer prevents name searches. This remains Wikipedia retrieval plus matched Geoapify details, not general web search. Official venue and tourism web retrieval is pending and must validate venue identity before using excerpts.
+
+Place-photo queries now use the address's city/country as destination inspiration, excluding business names such as Aurora that can retrieve unrelated subjects. A new cache-key version bypasses earlier name-based results. Missing locality uses a neutral fallback; these images still do not verify an exact venue.
+Source retrieval searches nearby English Wikipedia articles, then up to five name-and-city candidates per supported language (English plus the destination country's mapped language). All results retain name, coordinate and ambiguity checks. Restaurant stops additionally require dining-related source content. A branch is not automatically assigned a chain's history. Coverage is still limited for small businesses; missing matches show saved location/provider details and do not invent history. Sources: [MediaWiki Search](https://www.mediawiki.org/wiki/API:Search), [MediaWiki Geosearch](https://www.mediawiki.org/wiki/API:Geosearch).
+Journey cards again display the existing Pexels photo with its travel-inspiration and credit labels. This does not change photo matching.
+
+## Exact-photo decision and metadata cache, 2026-09-27
+
+[ADR 0005](decisions/0005-label-destination-photos-and-cache-pexels-metadata.md) confirms destination-inspiration photography as the current product choice. Pexels keyword results cannot establish exact venue identity, even when the query contains a verified place name. Venue-specific guide claims must come from matched factual sources, not from these images. Ratings remain absent.
+
+Pexels [recommends caching returned URLs for about 24 hours](https://help.pexels.com/hc/en-us/articles/900006470063-What-steps-can-I-take-to-avoid-hitting-the-rate-limit). The server now coalesces simultaneous requests and can share selected URL/credit metadata across instances in `pexels_photo_cache` when its migration and server-only service-role key are configured. No image binaries are copied; visible Pexels/photographer credit remains required. The older in-memory cache remains as a fallback. Hosted rollout and measured cross-instance results remain to verify.
+
+
+## Discovery pagination and long walking routes
+
+Automatic selection can page Geoapify results with validated offsets instead of taking only the first twenty results per category. Discovery remains near the verified destination and deduplicates IDs; no-progress and exhausted pages stop pagination. Longer day routes use overlapping Mapbox batches of at most 25 waypoints, combining the real legs, geometry, distance and duration. See [Geoapify pagination](https://apidocs.geoapify.com/how-to/place-discovery/paginate-place-results/) and [Mapbox Directions limits](https://docs.mapbox.com/api/navigation/directions/).
+
+Geoapify can return a `name` field that is null or numeric even in an HTTP 200 Places response. Discovery ignores those unnamed entries while retaining valid named places; a single malformed name no longer fails the entire search. Other place IDs, coordinates and response structure remain validated.
+Some named Places results have no primary `name` in the matching place-details feature. Re-verification now uses Geoapify's English `name_international.en` for that same details feature when available, while retaining the requested place ID and coordinates. An entry with no usable provider name still fails verification.
+
+Place discovery also requests English provider data and prefers `name_international.en` for display. When the English and native names differ, search results include `originalName` so the UI can show both. Some provider records have no English name; their original script remains visible rather than substituting an unverified AI translation. Place identifiers and verification do not depend on the display language.
+
+## Broader place explanations (P12-T17)
+
+The journey guide first searches Wikipedia. If it has no matched article, Express uses the existing OpenRouter key/model with the Exa web-search server tool. One request permits one search, five results and 2,000 characters per result. Only provider citation excerpts are evidence; model search summaries are discarded. No arbitrary web page is fetched by Express.
+
+Accepted publishers are a venue website from matched Geoapify details, reviewed tourism/heritage domains (Prizren tourism and Cultural Bridge, Prizren/Prishtina municipalities, YesMilano, VisitBerlin, Italia and UNESCO World Heritage), and Wolt business listings. Source links show the publisher/type; the attribution field is not a grant to reuse web photographs. Additional reviewed domains can be configured with `PLACE_GUIDE_TRUSTED_DOMAINS`. Place name and city must match, including Prishtina/Pristina aliases. Similar listing names, conflicting cities, adjacent businesses and chain pages without branch-address evidence are rejected. Chain facts must never be presented as branch history. Listings support attributed venue details, not independently verified historical claims, menus, bookings or current opening hours.
+
+`PLACE_GUIDE_WEB_SEARCH=false` disables paid fallback. Search uses OpenRouter credits and the existing quota reservation before any paid retrieval. Process-local source caching stores up to 128 entries, coalesces requests, expires matches after six hours and missing results after 15 minutes; it does not share cache entries across Cloud Run instances. Provider outages are not cached. Nothing new is stored in Supabase. Photos continue to be destination inspiration, not venue evidence.
+
+Live source and explanation checks on 2026-09-27 matched Aurora in Pristina, Sinan Pasha Mosque in Prizren and Brandenburg Gate in Berlin. Spontini in Milan lacked an accepted branch-specific result and retained saved-details fallback. Broad web retrieval improves coverage without promising that every stop has a reliable source. Provider server tools are beta; deployment needs working OpenRouter credits/settings and a restarted/redeployed backend.
+
+Provider contract: [OpenRouter web-search server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search).

@@ -4,6 +4,16 @@ export function isTripWideCorrection(message: string): boolean {
     || /\b(?:trip dates?|arrival date|departure date|start date|end date|destination|city|whole trip|entire trip)\b.{0,55}\b(?:instead|to|should be)\b/.test(text)
 }
 
+export function tripWideStopTarget(message: string): number | null {
+  // Whole-trip counts go through brief interpretation, not the daily-count shortcut.
+  if (/\b(?:total|altogether|overall)\b/i.test(message)) return null
+  const normalized = message.toLowerCase().replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g, word => String(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].indexOf(word) + 1))
+  const count = /\b([1-9]\d*)\s+(?:places?|stops?)(?:\s+\w+){0,3}\s+(?:a|per|each|every)\s+day\b|\b([1-9]\d*)\s+(?:places?|stops?)\s+(?:on|for)\s+(?:each|every|all)\s+day\b|\b([1-9]\d*)\s+(?:places?|stops?)\s+(?:each|every)\s+day\b/.exec(normalized)
+  const target = count ? Number(count[1] ?? count[2] ?? count[3]) : null
+  if (count && /\b(?:not|no|instead of|rather than)\s*$/i.test(normalized.slice(0, count.index))) return null
+  return target !== null && Number.isSafeInteger(target) ? target : null
+}
+
 export function requestedTripDay(message: string, days: { date: string }[]): { date: string | null; specified: boolean } {
   const numbered = /\bday\s+([1-9]\d?)\b/i.exec(message)
   if (numbered) return { date: days[Number(numbered[1]) - 1]?.date ?? null, specified: true }

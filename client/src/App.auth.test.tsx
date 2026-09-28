@@ -15,9 +15,9 @@ jest.mock('./lib/supabase', () => ({
 
 describe('protected routes', () => {
   function renderRoute(path: string) { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></QueryClientProvider>) }
-  it('redirects a signed-out user from the dashboard to login', async () => {
+  it('shows the public introduction to signed-out visitors', async () => {
     renderRoute('/')
-    expect(await screen.findByRole('heading', { name: 'Sign in to your account' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Plan together/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Barcelona Spain' })).not.toBeInTheDocument()
   })
 

@@ -14,7 +14,7 @@ describe('Explore setup state', () => {
     const fetchMock = jest.fn()
     global.fetch = fetchMock
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ExplorePage session={session} /></MemoryRouter></QueryClientProvider>)
-    expect(screen.getByRole('heading', { name: 'Find your next favorite place' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Explore places' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Search destination city' })).toBeDisabled()
     expect(screen.getByText(/Map setup pending/)).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()

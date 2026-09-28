@@ -6,6 +6,9 @@ import * as favoriteService from '../services/favorite-service'
 import * as generationService from '../services/itinerary-generation-service'
 import * as aiService from '../services/ai-service'
 import * as proposalService from '../services/ai-proposal-service'
+import * as savedPlanService from '../services/saved-plan-proposal-service'
+import { SavedDayPlanningError } from '../services/saved-day-planning-service'
+import * as usageService from '../services/ai-usage-service'
 import { aiItineraryRouter } from './ai-itinerary'
 
 jest.mock('../middleware/auth', () => ({ requireAuth: (_request: express.Request, response: express.Response, next: express.NextFunction) => {
@@ -20,6 +23,29 @@ const tripId = '00000000-0000-4000-8000-000000000001'
 const dayId = '00000000-0000-4000-8000-000000000002'
 
 afterEach(() => jest.restoreAllMocks())
+
+it('checks the requested saved trip days before reserving a paid AI request', async () => {
+  jest.spyOn(aiService, 'aiConfigured').mockReturnValue(true)
+  jest.spyOn(itineraryService, 'getItinerary').mockResolvedValue({ trip: { id: tripId }, days: [{ id: dayId, items: [] }] } as never)
+  const reserve = jest.spyOn(usageService, 'reserveAiUsage')
+  const prepare = jest.spyOn(savedPlanService, 'prepareSavedPlanProposal')
+  const response = await request(app).post('/api/ai/itinerary/day-proposals').send({ trip_id: tripId, day_ids: ['00000000-0000-4000-8000-000000000099'], preferences: 'two meals and one coffee' })
+  expect(response.status).toBe(404)
+  expect(reserve).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+})
+it('offers retry for invalid model output without claiming the requested stops cannot fit', async () => {
+  jest.spyOn(aiService, 'aiConfigured').mockReturnValue(true)
+  jest.spyOn(itineraryService, 'getItinerary').mockResolvedValue({ trip: { id: tripId }, days: [{ id: dayId, items: [] }] } as never)
+  jest.spyOn(usageService, 'reserveAiUsage').mockResolvedValue('reservation')
+  jest.spyOn(usageService, 'finishAiUsage').mockResolvedValue(undefined)
+  jest.spyOn(savedPlanService, 'prepareSavedPlanProposal').mockRejectedValue(new SavedDayPlanningError('INVALID_OUTPUT', 'places'))
+  const response = await request(app).post('/api/ai/itinerary/day-proposals').send({ trip_id: tripId, day_ids: [dayId], preferences: 'two meals and one coffee' })
+  expect(response.status).toBe(502)
+  expect(response.body.error).toMatchObject({ code: 'SAVED_DAY_INVALID_OUTPUT', details: { stage: 'places' } })
+  expect(response.body.error.message).toMatch(/Try again/)
+  expect(usageService.finishAiUsage).toHaveBeenCalledWith({}, 'reservation', false)
+})
 
 it('returns an owned proposal with readable exact stop details for refresh recovery', async () => {
   const proposalId = '00000000-0000-4000-8000-000000000003'

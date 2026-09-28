@@ -110,8 +110,8 @@ describe('trip details', () => {
       } }))
     global.fetch = fetchMock
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
-    expect(await screen.findByText(/Museum · user-reported fixed plan/)).toBeInTheDocument()
-    fireEvent.click(within(screen.getByText(/Museum · user-reported fixed plan/).closest('li')!).getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText(/^Museum$/)).toBeInTheDocument()
+    fireEvent.click(within(screen.getByText(/^Museum$/).closest('li')!).getByRole('button', { name: 'Remove' }))
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls.some(([url, options]: [string, RequestInit | undefined]) => url.endsWith('/trip-items/item-a') && options?.method === 'DELETE')).toBe(false)
     confirm.mockRestore()
@@ -124,7 +124,7 @@ describe('trip details', () => {
         days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [] }, { id: 'day-b', date: '2026-10-02', day_number: 2, items: [] }],
       } }))
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/trips/trip-a?day=day-b']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
-    expect(await screen.findByRole('button', { name: 'Day 2 · 2026-10-02', pressed: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Day 2 \u00b7 2 Oct 2026', pressed: true })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide?trip=trip-a&day=day-b')
   })
 })

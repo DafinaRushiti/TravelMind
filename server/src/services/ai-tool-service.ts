@@ -17,11 +17,11 @@ const destinationFields = {
 }
 const discoverSchema = z.object({
   name: z.literal('discover_destination_places'),
-  arguments: z.object({ ...destinationFields, category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']) }).strict(),
+  arguments: z.object({ ...destinationFields, category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']), offset: z.number().int().nonnegative().safe().optional() }).strict(),
 }).strict()
 const routeSchema = z.object({
   name: z.literal('calculate_walking_route'),
-  arguments: z.object({ ...destinationFields, place_ids: z.array(z.string().min(1).max(512)).min(2).max(4) }).strict()
+  arguments: z.object({ ...destinationFields, place_ids: z.array(z.string().min(1).max(512)).min(2) }).strict()
     .refine(value => new Set(value.place_ids).size === value.place_ids.length, 'Place IDs must be distinct.'),
 }).strict()
 const proposeAdditionSchema = z.object({
@@ -52,10 +52,10 @@ export const aiToolDefinitions = [
     type: 'function' as const,
     function: {
       name: 'calculate_walking_route',
-      description: 'Calculate a real Mapbox walking route through two to four verified Geoapify place IDs near a confirmed destination. Read only.',
+      description: 'Calculate a real Mapbox walking route through two or more verified Geoapify place IDs near a confirmed destination. Read only.',
       parameters: { type: 'object', additionalProperties: false, required: ['destination_id', 'destination_name', 'destination_country', 'start_date', 'end_date', 'place_ids'], properties: {
         destination_id: { type: 'string' }, destination_name: { type: 'string' }, destination_country: { type: ['string', 'null'] },
-        start_date: { type: 'string' }, end_date: { type: 'string' }, place_ids: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' } },
+        start_date: { type: 'string' }, end_date: { type: 'string' }, place_ids: { type: 'array', minItems: 2, items: { type: 'string' } },
       } },
     },
   },
@@ -102,7 +102,9 @@ export async function executeAiTool(auth: AuthContext, raw: unknown) {
   }
   const verified = await previewTrip(parsed.data.arguments)
   if (parsed.data.name === 'discover_destination_places') {
-    const result = await searchPlaces(verified.destination.longitude, verified.destination.latitude, parsed.data.arguments.category)
+    const result = parsed.data.arguments.offset === undefined
+      ? await searchPlaces(verified.destination.longitude, verified.destination.latitude, parsed.data.arguments.category)
+      : await searchPlaces(verified.destination.longitude, verified.destination.latitude, parsed.data.arguments.category, parsed.data.arguments.offset)
     return { tool: parsed.data.name, destination: verified.destination, places: result.places }
   }
   const details = await Promise.all(parsed.data.arguments.place_ids.map(getPlaceDetails))

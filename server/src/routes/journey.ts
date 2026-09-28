@@ -7,6 +7,7 @@ import { advanceJourney, JourneyError, journeyActionSchema, readJourney } from '
 import { explainJourneyStop, resolveJourneyReference, retrieveGuideSources } from '../services/place-guide-service'
 import { AiUsageError, finishAiUsage, reserveAiUsage } from '../services/ai-usage-service'
 import { getGuidePlaceDetails } from '../services/place-service'
+import { retrieveWebGuideSources, webGuideEnabled } from '../services/place-web-source-service'
 
 export const journeyRouter = Router()
 const ids = z.object({ tripId: z.string().uuid(), dayId: z.string().uuid() })
@@ -52,15 +53,20 @@ journeyRouter.post(base + '/guide', async (request, response) => {
   let success = false
   try {
     const [sourceResult, detailResult] = await Promise.allSettled([
-      retrieveGuideSources(stop),
+      retrieveGuideSources(stop, { destination: owned.trip.destination_name, country: owned.trip.destination_country, category: stop.place_category }),
       stop.external_place_id && stop.place_latitude !== null && stop.place_longitude !== null
         ? getGuidePlaceDetails(stop.external_place_id, stop.title, stop.place_latitude, stop.place_longitude)
         : Promise.resolve(null),
     ])
-    const sources = sourceResult.status === 'fulfilled' ? sourceResult.value : []
+    let sources = sourceResult.status === 'fulfilled' ? sourceResult.value : []
     const details = detailResult.status === 'fulfilled' ? detailResult.value : null
-    if (sources.length) reservation = await reserveAiUsage(auth.db, auth)
+    if (sources.length || webGuideEnabled()) reservation = await reserveAiUsage(auth.db, auth)
+    if (!sources.length && webGuideEnabled()) sources = await retrieveWebGuideSources({ title: stop.title, destination: owned.trip.destination_name, country: owned.trip.destination_country, address: stop.place_address, category: stop.place_category, website: details?.website ?? null })
     const guide = await explainJourneyStop(stop, input.data.message, sources)
+    if (!guide.grounded) {
+      const location = stop.place_address || [owned.trip.destination_name, owned.trip.destination_country].filter(Boolean).join(', ')
+      guide.explanation = `${stop.title} is listed at ${location}.` + (details?.description ? `\n\nPlace-provider description: ${details.description}` : '') + '\n\nI do not have a source matched closely enough to explain this location’s history or specific features. The saved place details identify the stop; they do not verify menus, opening hours, or historical claims.'
+    }
     success = true
     response.json({ kind: 'explanation', item_id: stop.id, name: stop.title, place: {
       address: stop.place_address,

@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { fetchProvider } from './provider-request'
 
 export const propertiesSchema = z.object({
-  place_id: z.string().min(1).max(512), name: z.string().min(1).max(200).optional(), lat: z.number().finite().min(-90).max(90), lon: z.number().finite().min(-180).max(180),
+  place_id: z.string().min(1).max(512), name: z.preprocess(value => typeof value === 'string' ? value : undefined, z.string().min(1).max(200).optional()), lat: z.number().finite().min(-90).max(90), lon: z.number().finite().min(-180).max(180),
+  name_international: z.preprocess(value => value && typeof value === 'object' ? value : undefined, z.object({ en: z.preprocess(value => typeof value === 'string' ? value : undefined, z.string().min(1).max(200).optional()), de: z.preprocess(value => typeof value === 'string' ? value : undefined, z.string().min(1).max(200).optional()), sq: z.preprocess(value => typeof value === 'string' ? value : undefined, z.string().min(1).max(200).optional()) }).optional()),
   categories: z.array(z.string().max(120)).max(30).default([]), formatted: z.string().max(300).optional(),
 })
 const responseSchema = z.object({ features: z.array(z.object({ properties: propertiesSchema })).max(20) })
@@ -13,11 +14,23 @@ export const placeCategories = {
 } as const
 export type PlaceCategory = keyof typeof placeCategories
 
-export class PlaceProviderError extends Error {
-  constructor(public readonly code: 'UNAVAILABLE' | 'NOT_CONFIGURED' | 'NOT_FOUND') { super(code) }
+function specificCategory(categories: string[]) {
+  const supported = categories.filter(category => Object.values(placeCategories).some(parent => category === parent || category.startsWith(`${parent}.`)))
+  return [...(supported.length ? supported : categories)].sort((a, b) => b.split('.').length - a.split('.').length)[0]
 }
 
-export async function searchPlaces(lon: number, lat: number, category: PlaceCategory) {
+function readableName(properties: z.infer<typeof propertiesSchema>) {
+  return properties.name_international?.en ?? properties.name
+}
+
+export class PlaceProviderError extends Error {
+  constructor(
+    public readonly code: 'UNAVAILABLE' | 'NOT_CONFIGURED' | 'NOT_FOUND',
+    public readonly diagnostic?: { operation: 'search' | 'details'; reason: 'http_status' | 'invalid_response' | 'network_error'; status?: number; category?: PlaceCategory; offset?: number },
+  ) { super(code) }
+}
+
+export async function searchPlaces(lon: number, lat: number, category: PlaceCategory, offset = 0) {
   const key = process.env.GEOAPIFY_API_KEY
   if (!key) throw new PlaceProviderError('NOT_CONFIGURED')
   const url = new URL('https://api.geoapify.com/v2/places')
@@ -25,19 +38,22 @@ export async function searchPlaces(lon: number, lat: number, category: PlaceCate
   url.searchParams.set('filter', `circle:${lon},${lat},2000`)
   url.searchParams.set('bias', `proximity:${lon},${lat}`)
   url.searchParams.set('limit', '20')
+  url.searchParams.set('lang', 'en')
+  if (offset) url.searchParams.set('offset', String(offset))
   url.searchParams.set('apiKey', key)
   try {
     const response = await fetchProvider(url)
-    if (!response.ok) throw new PlaceProviderError('UNAVAILABLE')
+    if (!response.ok) throw new PlaceProviderError('UNAVAILABLE', { operation: 'search', reason: 'http_status', status: response.status, category, offset })
     const parsed = responseSchema.safeParse(await response.json() as unknown)
-    if (!parsed.success) throw new PlaceProviderError('UNAVAILABLE')
-    return { places: parsed.data.features.flatMap(({ properties }) => properties.name ? [{
-      id: properties.place_id, name: properties.name, latitude: properties.lat, longitude: properties.lon,
-      category: properties.categories[0] ?? placeCategories[category], address: properties.formatted ?? null,
+    if (!parsed.success) throw new PlaceProviderError('UNAVAILABLE', { operation: 'search', reason: 'invalid_response', category, offset })
+    return { places: parsed.data.features.flatMap(({ properties }) => readableName(properties) ? [{
+      id: properties.place_id, name: readableName(properties)!, ...(properties.name && properties.name !== readableName(properties) ? { originalName: properties.name } : {}), latitude: properties.lat, longitude: properties.lon,
+      category: specificCategory(properties.categories) ?? placeCategories[category], address: properties.formatted ?? null,
       provider: 'Geoapify' as const, attribution: '© OpenStreetMap contributors · Geoapify',
     }] : []) }
-  } catch {
-    throw new PlaceProviderError('UNAVAILABLE')
+  } catch (cause) {
+    if (cause instanceof PlaceProviderError) throw cause
+    throw new PlaceProviderError('UNAVAILABLE', { operation: 'search', reason: 'network_error', category, offset })
   }
 }
 
@@ -52,6 +68,7 @@ export async function searchNamedPlaces(lon: number, lat: number, name: string) 
   url.searchParams.set('filter', `circle:${lon},${lat},25000`)
   url.searchParams.set('bias', `proximity:${lon},${lat}`)
   url.searchParams.set('limit', '10')
+  url.searchParams.set('lang', 'en')
   url.searchParams.set('apiKey', key)
   let body: unknown
   try {
@@ -61,11 +78,11 @@ export async function searchNamedPlaces(lon: number, lat: number, name: string) 
   } catch { throw new PlaceProviderError('UNAVAILABLE') }
   const parsed = responseSchema.safeParse(body)
   if (!parsed.success) throw new PlaceProviderError('UNAVAILABLE')
-  const normalized = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const normalized = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const sought = normalized(query)
-  return { places: parsed.data.features.flatMap(({ properties }) => properties.name && (normalized(properties.name).includes(sought) || sought.includes(normalized(properties.name))) ? [{
-    id: properties.place_id, name: properties.name, latitude: properties.lat, longitude: properties.lon,
-    category: properties.categories[0] ?? '', address: properties.formatted ?? null,
+  return { places: parsed.data.features.flatMap(({ properties }) => (properties.name || readableName(properties)) && [properties.name, readableName(properties)].some(candidate => candidate && (normalized(candidate).includes(sought) || sought.includes(normalized(candidate)))) ? [{
+    id: properties.place_id, name: readableName(properties)!, ...(properties.name && properties.name !== readableName(properties) ? { originalName: properties.name } : {}), latitude: properties.lat, longitude: properties.lon,
+    category: specificCategory(properties.categories) ?? '', address: properties.formatted ?? null,
     provider: 'Geoapify' as const, attribution: '© OpenStreetMap contributors · Geoapify',
   }] : []).slice(0, 3) }
 }
@@ -76,6 +93,7 @@ export async function getPlaceDetails(placeId: string) {
   const url = new URL('https://api.geoapify.com/v2/place-details')
   url.searchParams.set('id', placeId)
   url.searchParams.set('features', 'details')
+  url.searchParams.set('lang', 'en')
   url.searchParams.set('apiKey', key)
   let body: unknown
   try {
@@ -88,10 +106,11 @@ export async function getPlaceDetails(placeId: string) {
   const details = parsed.data.features.find(feature => feature.properties.feature_type === 'details')?.properties
   // Geoapify can assign a different place_id to the details feature than the
   // Places result used in the lookup. The request ID remains our stable source ID.
-  if (!details?.name) throw new PlaceProviderError('NOT_FOUND')
+  const name = details && readableName(details)
+  if (!details || !name) throw new PlaceProviderError('NOT_FOUND')
   return {
-    external_place_id: placeId, name: details.name, latitude: details.lat, longitude: details.lon,
-    category: details.categories[0] ?? null, address: details.formatted ?? null,
+    external_place_id: placeId, name, latitude: details.lat, longitude: details.lon,
+    category: specificCategory(details.categories) ?? null, address: details.formatted ?? null,
   }
 }
 
@@ -105,14 +124,15 @@ export async function getGuidePlaceDetails(placeId: string, name: string, latitu
   const url = new URL('https://api.geoapify.com/v2/place-details')
   url.searchParams.set('id', placeId)
   url.searchParams.set('features', 'details')
+  url.searchParams.set('lang', 'en')
   url.searchParams.set('apiKey', key)
   const response = await fetchProvider(url)
   if (!response.ok) return null
   const parsed = guideDetailsSchema.safeParse(await response.json() as unknown)
   if (!parsed.success) return null
-  const normalized = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const normalized = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const details = parsed.data.features.find(({ properties }) => {
-    if (properties.feature_type !== 'details' || !properties.name || normalized(properties.name) !== normalized(name)) return false
+    if (properties.feature_type !== 'details' || ![properties.name, readableName(properties)].some(candidate => candidate && normalized(candidate) === normalized(name))) return false
     const latDistance = (properties.lat - latitude) * 111_000
     const lonDistance = (properties.lon - longitude) * 111_000 * Math.cos(latitude * Math.PI / 180)
     return Math.hypot(latDistance, lonDistance) < 200

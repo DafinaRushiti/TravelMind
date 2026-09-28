@@ -4,7 +4,8 @@ import { AuthPage } from './AuthPage'
 
 const signInWithPassword = jest.fn()
 const signUp = jest.fn()
-jest.mock('../lib/supabase', () => ({ supabase: { auth: { signInWithPassword: (...args: unknown[]) => signInWithPassword(...args), signUp: (...args: unknown[]) => signUp(...args) } } }))
+const resend = jest.fn()
+jest.mock('../lib/supabase', () => ({ supabase: { auth: { resend: (...args: unknown[]) => resend(...args), signInWithPassword: (...args: unknown[]) => signInWithPassword(...args), signUp: (...args: unknown[]) => signUp(...args) } } }))
 
 describe('authentication forms', () => {
   beforeEach(() => { signInWithPassword.mockReset(); signUp.mockReset() })
@@ -40,6 +41,10 @@ describe('authentication forms', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secure-password-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Check your email')
-    expect(signUp).toHaveBeenCalledWith({ email: 'alex@example.com', password: 'secure-password-123', options: { data: { full_name: 'Alex Traveler' } } })
+    expect(signUp).toHaveBeenCalledWith({ email: 'alex@example.com', password: 'secure-password-123', options: { data: { full_name: 'Alex Traveler' }, emailRedirectTo: `${window.location.origin}/login` } })
+    resend.mockResolvedValue({ error: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Resend confirmation' }))
+    expect(await screen.findByRole('button', { name: 'Confirmation email sent' })).toBeDisabled()
+    expect(resend).toHaveBeenCalledWith({ type: 'signup', email: 'alex@example.com', options: { emailRedirectTo: `${window.location.origin}/login` } })
   })
 })

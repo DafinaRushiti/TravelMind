@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express'
 
-export function sendError(response: Response, status: number, code: string, message: string) {
-  response.status(status).json({ error: { code, message, requestId: response.locals.requestId as string } })
+export function sendError(response: Response, status: number, code: string, message: string, details?: Record<string, unknown>) {
+  response.status(status).json({ error: { code, message, requestId: response.locals.requestId as string, ...(details ? { details } : {}) } })
 }
 
 export const requestId: RequestHandler = (_request, response, next) => {

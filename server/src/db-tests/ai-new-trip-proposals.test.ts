@@ -22,6 +22,37 @@ const operation = { placeId: 'geo-test-1', name: 'Verified test place', latitude
 const payload = { p_title: 'Barcelona test', p_destination_name: 'Barcelona', p_destination_country: 'Spain', p_destination_timezone: 'Europe/Madrid', p_start_date: '2028-02-28', p_end_date: '2028-03-01', p_day_date: '2028-02-29', p_operations: [operation] }
 
 describe('new-trip proposal ownership and atomic confirmation (local Supabase)', () => {
+  it('stores and applies five ordered stops on one verified trip day', async () => {
+    process.env.SUPABASE_URL = localUrl
+    process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+    const alice = await signup()
+    const operations = Array.from({ length: 5 }, (_, index) => ({ ...operation, placeId: `five-stop-${index}`, name: `Stop ${index + 1}`, dayDate: '2028-02-28', startTime: `${String(8 + index * 2).padStart(2, '0')}:00` }))
+    const args = { ...payload, p_day_date: undefined, p_operations: operations }
+    const created = await rpc(alice.token, 'create_ai_multi_day_trip_proposal', args)
+    expect(created.status).toBe(200)
+    const proposal = await created.json() as { id: string }
+    const applied = await rpc(alice.token, 'apply_ai_new_trip_proposal', { p_proposal_id: proposal.id })
+    expect(applied.status).toBe(200)
+    const tripId = (await applied.json() as { trip_id: string }).trip_id
+    const itinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set('Authorization', `Bearer ${alice.token}`)
+    expect(itinerary.body.days[0].items.map((item: { title: string }) => item.title)).toEqual(['Stop 1', 'Stop 2', 'Stop 3', 'Stop 4', 'Stop 5'])
+    const tooMany = await rpc(alice.token, 'create_ai_multi_day_trip_proposal', { ...args, p_operations: [...operations, { ...operations[0], placeId: 'sixth-stop', name: 'Sixth stop', startTime: '18:00' }] })
+    expect(tooMany.ok).toBe(true)
+  })
+  it('confirms twenty-four stops across three days without the old daily or trip cap', async () => {
+    process.env.SUPABASE_URL = localUrl
+    process.env.SUPABASE_PUBLISHABLE_KEY = publicKey
+    const alice = await signup()
+    const operations = ['2028-02-28', '2028-02-29', '2028-03-01'].flatMap((dayDate, dayIndex) => Array.from({ length: 8 }, (_, index) => ({ ...operation, placeId: `flexible-${dayIndex}-${index}`, dayDate, startTime: `${String(8 + index).padStart(2, '0')}:00`, durationMinutes: 30 })))
+    const result = await rpc(alice.token, 'create_ai_multi_day_trip_proposal', { ...payload, p_day_date: undefined, p_operations: operations })
+    expect(result.ok).toBe(true)
+    const proposal = await result.json() as { id: string }
+    const applied = await rpc(alice.token, 'apply_ai_new_trip_proposal', { p_proposal_id: proposal.id })
+    expect(applied.ok).toBe(true)
+    const tripId = (await applied.json() as { trip_id: string }).trip_id
+    const itinerary = await request(app).get(`/api/trips/${tripId}/itinerary`).set('Authorization', `Bearer ${alice.token}`)
+    expect(itinerary.body.days.map((day: { items: unknown[] }) => day.items.length)).toEqual([8, 8, 8])
+  })
   it('preserves exact user-reported fixed stops in a multi-day confirmation', async () => {
     process.env.SUPABASE_URL = localUrl
     process.env.SUPABASE_PUBLISHABLE_KEY = publicKey

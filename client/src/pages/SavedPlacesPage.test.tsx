@@ -20,7 +20,7 @@ describe('Saved Places', () => {
     expect(await screen.findByRole('heading', { name: 'Sagrada Familia' })).toBeInTheDocument()
     expect(screen.getByText('© OpenStreetMap contributors · Geoapify')).toBeInTheDocument()
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Remove saved place' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unsave' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'No saved places yet' })).toBeInTheDocument())
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/favorites/favorite-a', expect.objectContaining({ method: 'DELETE', headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) }))
     confirm.mockRestore()
@@ -36,7 +36,7 @@ describe('Saved Places', () => {
     global.fetch = fetchMock
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><SavedPlacesPage session={session} /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByRole('heading', { name: 'Louvre' })).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('combobox', { name: 'City for trip' }), { target: { value: tripId } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Near a trip city' }), { target: { value: tripId } })
     expect(await screen.findByRole('heading', { name: 'Sagrada Familia' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Louvre' })).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(`http://localhost:3000/api/favorites?page=1&trip_id=${tripId}`, expect.anything())

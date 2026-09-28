@@ -10,6 +10,8 @@ import { DestinationProviderError, resolveDestinationCenter } from '../services/
 import { getItinerary } from '../services/itinerary-service'
 import { generateItinerary, ItineraryGenerationError } from '../services/itinerary-generation-service'
 import { tripError } from './trips'
+import { prepareSavedDayPlan, SavedDayPlanningError } from '../services/saved-day-planning-service'
+import { prepareSavedPlanProposal, applySavedPlanProposal, SavedPlanProposalError } from '../services/saved-plan-proposal-service'
 
 const id = z.string().uuid()
 const generateBody = z.object({ trip_id: id, day_id: id, preferences: z.string().trim().max(500).default('') }).strict()
@@ -26,6 +28,71 @@ function proposalError(response: Response, cause: unknown) {
 
 export const aiItineraryRouter = Router()
 aiItineraryRouter.use(requireAuth)
+
+aiItineraryRouter.post('/day-proposals', async (request, response) => {
+  const parsed = z.object({ trip_id: id, day_ids: z.array(id).min(1).max(20), preferences: z.string().trim().min(3).max(500) }).strict().safeParse(request.body)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_SAVED_PLAN', 'Choose valid trip days and describe your requested places.')
+  if (!aiConfigured()) return sendError(response, 503, 'AI_NOT_CONFIGURED', 'AI Guide is not configured yet.')
+  const auth = response.locals.auth as AuthContext
+  try {
+    const owned = await getItinerary(auth.db, auth.userId, parsed.data.trip_id)
+    if (parsed.data.day_ids.some(id => !owned.days.some(day => day.id === id))) return sendError(response, 404, 'DAY_NOT_FOUND', 'Trip day not found.')
+  } catch (cause) { return tripError(response, cause) }
+  let reservation: string
+  try { reservation = await reserveAiUsage(auth.db, auth) }
+  catch (cause) { return sendError(response, cause instanceof AiUsageError ? 429 : 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide cannot start another request yet. Try again shortly.') }
+  const controller = new AbortController()
+  response.on('close', () => { if (!response.writableEnded) controller.abort() })
+  let success = false
+  try {
+    const proposal = await prepareSavedPlanProposal(auth, parsed.data.trip_id, parsed.data.day_ids, parsed.data.preferences, controller.signal)
+    success = true
+    response.json({ proposal })
+  } catch (cause) {
+    console.info(JSON.stringify({ event: 'saved_plan_proposal_failed', requestId: response.locals.requestId, code: cause instanceof Error ? cause.message : 'UNAVAILABLE' }))
+    if (cause instanceof SavedDayPlanningError) return sendError(response, cause.code === 'INVALID_OUTPUT' || cause.code === 'UNAVAILABLE' ? 502 : 422, `SAVED_DAY_${cause.code}`, cause.code === 'INVALID_OUTPUT' || cause.code === 'UNAVAILABLE' ? 'AI could not prepare verified additions. Try again. Your saved itinerary and journey progress are unchanged.' : 'These additions could not fit around your existing visits. Try fewer stops or review the day in Plan. Your saved itinerary and journey progress are unchanged.', { stage: cause.stage, ...(cause.feedback ? { feedback: cause.feedback } : {}) })
+    if (cause instanceof SavedPlanProposalError) return sendError(response, 409, 'SAVED_PLAN_INVALID', 'The trip or journey changed. Review the selected days and prepare a new proposal.')
+    return tripError(response, cause)
+  } finally { await finishAiUsage(auth.db, reservation, success).catch(() => console.error('AI usage finalization failed.')) }
+})
+
+aiItineraryRouter.post('/day-proposals/:id/apply', async (request, response) => {
+  const parsed = id.safeParse(request.params.id)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_PROPOSAL_ID', 'Proposal ID is invalid.')
+  try { response.json({ proposal: await applySavedPlanProposal(response.locals.auth as AuthContext, parsed.data) }) }
+  catch (cause) {
+    if (cause instanceof SavedPlanProposalError) return sendError(response, cause.code === 'EXPIRED' ? 410 : 409, `SAVED_PLAN_${cause.code}`, 'This proposal can no longer be saved. Prepare a new review.')
+    return tripError(response, cause)
+  }
+})
+
+aiItineraryRouter.post('/day-preview', async (request, response) => {
+  const parsed = generateBody.safeParse(request.body)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_AI_ITINERARY', 'Trip, day, or preferences are invalid.')
+  if (!aiConfigured()) return sendError(response, 503, 'AI_NOT_CONFIGURED', 'AI Guide is not configured yet.')
+  const auth = response.locals.auth as AuthContext
+  try {
+    const itinerary = await getItinerary(auth.db, auth.userId, parsed.data.trip_id)
+    if (!itinerary.days.some(day => day.id === parsed.data.day_id)) return sendError(response, 404, 'DAY_NOT_FOUND', 'Trip day not found.')
+  } catch (cause) { return tripError(response, cause) }
+  let reservation: string
+  try { reservation = await reserveAiUsage(auth.db, auth) }
+  catch (cause) {
+    if (cause instanceof AiUsageError && cause.code === 'DAILY_LIMIT') return sendError(response, 429, 'AI_DAILY_LIMIT', 'Daily AI Guide limit reached. Try again tomorrow (UTC).')
+    if (cause instanceof AiUsageError && cause.code === 'CONCURRENT_LIMIT') return sendError(response, 429, 'AI_CONCURRENT_LIMIT', 'An AI Guide response is already in progress. Try again shortly.')
+    return sendError(response, 503, 'AI_USAGE_UNAVAILABLE', 'AI Guide usage checks are temporarily unavailable.')
+  }
+  const controller = new AbortController()
+  response.on('close', () => { if (!response.writableEnded) controller.abort() })
+  let draft: Awaited<ReturnType<typeof prepareSavedDayPlan>> | undefined
+  try { draft = await prepareSavedDayPlan(auth, parsed.data.trip_id, parsed.data.day_id, parsed.data.preferences, controller.signal) }
+  catch (cause) {
+    console.info(JSON.stringify({ event: 'saved_day_planning_failed', requestId: response.locals.requestId, code: cause instanceof SavedDayPlanningError ? cause.code : 'PROVIDER_UNAVAILABLE' }))
+    const code = cause instanceof SavedDayPlanningError ? cause.code : 'UNAVAILABLE'
+    sendError(response, code === 'INFEASIBLE' || code === 'NOT_ENOUGH_PLACES' ? 422 : 502, `SAVED_DAY_${code}`, code === 'INFEASIBLE' ? 'These stops cannot fit around your existing visits and walking time. Change the request or review existing times in Plan.' : code === 'NOT_ENOUGH_PLACES' ? 'There are not enough verified places for this request. Try fewer stops or different interests.' : 'The verified day proposal could not be prepared. Your itinerary is unchanged; try again.')
+  } finally { await finishAiUsage(auth.db, reservation, Boolean(draft)).catch(() => console.error('AI usage finalization failed.')) }
+  if (draft) response.json({ draft })
+})
 
 aiItineraryRouter.post('/proposals', async (request, response) => {
   const parsed = generateBody.safeParse(request.body)

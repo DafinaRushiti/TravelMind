@@ -14,6 +14,7 @@ import { listFavorites } from '../services/favorite-service'
 
 const bodySchema = z.object({
   message: z.string().trim().min(1).max(2000),
+  language: z.enum(['en', 'sq', 'de']).optional(),
   trip_id: z.string().uuid().optional(),
   day_id: z.string().uuid().optional(),
   destination_selection: z.object({
@@ -110,10 +111,10 @@ aiRouter.post('/chat', requireAuth, async (request, response) => {
   let providerError: unknown
   try {
     answer = parsed.data.destination_selection
-      ? await askAiGuideWithDiscovery(parsed.data.message, parsed.data.destination_selection, response.locals.auth as AuthContext, parsed.data.history, controller.signal)
+      ? await askAiGuideWithDiscovery(parsed.data.message, parsed.data.destination_selection, response.locals.auth as AuthContext, parsed.data.history, controller.signal, parsed.data.language ?? 'en')
       : changeContext
-        ? await askAiGuideWithProposal(parsed.data.message, changeContext, response.locals.auth as AuthContext, parsed.data.history, controller.signal)
-        : { reply: await askAiGuide(parsed.data.message, context, parsed.data.history, controller.signal) }
+        ? await askAiGuideWithProposal(parsed.data.message, changeContext, response.locals.auth as AuthContext, parsed.data.history, controller.signal, parsed.data.language ?? 'en')
+        : { reply: await askAiGuide(parsed.data.message, context, parsed.data.history, controller.signal, parsed.data.language ?? 'en') }
   }
   catch (cause) { providerError = cause }
   try { await finishAiUsage(db, reservationId, Boolean(answer)) }

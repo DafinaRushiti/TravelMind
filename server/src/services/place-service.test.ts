@@ -1,6 +1,16 @@
 import { getGuidePlaceDetails, getPlaceDetails, searchNamedPlaces, searchPlaces } from './place-service'
 
 describe('Geoapify place search', () => {
+  it.each([
+    ['restaurants', ['catering', 'catering.restaurant', 'catering.restaurant.japanese'], 'catering.restaurant.japanese'],
+    ['cafes', ['catering', 'catering.cafe'], 'catering.cafe'],
+    ['sights', ['tourism', 'tourism.sights', 'tourism.sights.monument'], 'tourism.sights.monument'],
+  ] as const)('retains specific provider categories for %s', async (category, categories, expected) => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: { place_id: 'verified', feature_type: 'details', name: 'Verified place', lat: 35.68, lon: 139.69, categories } }] }) } as Response)
+    expect((await searchPlaces(139.69, 35.68, category)).places[0].category).toBe(expected)
+    expect((await getPlaceDetails('verified')).category).toBe(expected)
+  })
   const originalKey = process.env.GEOAPIFY_API_KEY
   afterEach(() => {
     if (originalKey === undefined) delete process.env.GEOAPIFY_API_KEY
@@ -14,6 +24,8 @@ describe('Geoapify place search', () => {
       ok: true, json: async () => ({ features: [
         { properties: { place_id: 'poi-1', name: 'Sagrada Familia', lat: 41.4036, lon: 2.1744, categories: ['tourism.sights'], formatted: 'Barcelona, Spain' } },
         { properties: { place_id: 'poi-2', lat: 41.4, lon: 2.17, categories: ['tourism.sights'] } },
+        { properties: { place_id: 'poi-3', name: null, lat: 41.4, lon: 2.17, categories: ['tourism.sights'] } },
+        { properties: { place_id: 'poi-4', name: 12, lat: 41.4, lon: 2.17, categories: ['tourism.sights'] } },
       ] }),
     } as Response)
     const result = await searchPlaces(2.17, 41.4, 'sights')
@@ -27,10 +39,29 @@ describe('Geoapify place search', () => {
     expect(options?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('shows a provider English name for Japanese places while preserving the place ID', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: {
+      place_id: 'tokyo-shop', feature_type: 'details', name: '京王モール', name_international: { en: 'Keio Mall', ja: '京王モール' }, lat: 35.69, lon: 139.70,
+    } }] }) } as Response)
+    const searched = await searchPlaces(139.70, 35.69, 'shopping')
+    expect(searched.places[0]).toMatchObject({ id: 'tokyo-shop', name: 'Keio Mall', originalName: '京王モール' })
+    expect((fetchMock.mock.calls[0][0] as URL).searchParams.get('lang')).toBe('en')
+    await expect(getPlaceDetails('tokyo-shop')).resolves.toMatchObject({ external_place_id: 'tokyo-shop', name: 'Keio Mall' })
+  })
+
   it('rejects malformed provider results without exposing the key', async () => {
     process.env.GEOAPIFY_API_KEY = 'test-key'
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: { place_id: 'poi-1', name: 'Bad coordinate', lat: 1000, lon: 2 } }] }) } as Response)
-    await expect(searchPlaces(2, 41, 'sights')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+    await expect(searchPlaces(2, 41, 'sights')).rejects.toMatchObject({ code: 'UNAVAILABLE', diagnostic: { operation: 'search', reason: 'invalid_response', category: 'sights', offset: 0 } })
+  })
+
+  it('keeps only safe status and category details when place search fails', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 429 } as Response)
+    await expect(searchPlaces(2, 41, 'restaurants', 20)).rejects.toMatchObject({
+      code: 'UNAVAILABLE', diagnostic: { operation: 'search', reason: 'http_status', status: 429, category: 'restaurants', offset: 20 },
+    })
   })
 
   it('queries the provider mall category for a shopping request', async () => {
@@ -76,6 +107,15 @@ describe('Geoapify place search', () => {
     await expect(getPlaceDetails('requested')).resolves.toMatchObject({
       external_place_id: 'requested', name: 'Sagrada Familia', latitude: 41.4036, longitude: 2.1744,
     })
+  })
+
+  it('uses the provider English name when an exact details feature has no primary name', async () => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: {
+      feature_type: 'details', place_id: 'requested', name_international: { en: 'Old Bazaar' }, lat: 42.21, lon: 20.74,
+      categories: ['tourism.sights'],
+    } }] }) } as Response)
+    await expect(getPlaceDetails('requested')).resolves.toMatchObject({ external_place_id: 'requested', name: 'Old Bazaar' })
   })
 
   it('rejects a missing named details feature', async () => {

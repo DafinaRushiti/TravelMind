@@ -38,7 +38,7 @@ describe('App shell', () => {
 
     expect(screen.queryByRole('searchbox', { name: /search destinations/i })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Where to next?' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide')
+    expect(screen.getByRole('link', { name: /Plan with AI Guide/ })).toHaveAttribute('href', '/ai-guide')
     expect(screen.queryByText(/sample trip/i)).not.toBeInTheDocument()
   })
 

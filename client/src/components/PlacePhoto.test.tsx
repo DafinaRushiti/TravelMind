@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { PlacePhoto } from './PlacePhoto'
@@ -11,6 +11,11 @@ it('shows an attributed Pexels travel image', async () => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ image: { url: 'https://images.pexels.com/photo.jpg', alt: 'Barcelona', credit: 'Author', sourceUrl: 'https://www.pexels.com/photo/1', creditUrl: 'https://www.pexels.com/@author', label: 'Travel inspiration for Barcelona Spain' } }) })
   show()
   expect(await screen.findByAltText('Barcelona')).toBeInTheDocument()
+  const photo = screen.getByAltText('Barcelona')
+  const credits = screen.getByText('Photo credits')
+  expect(photo.parentElement).not.toContainElement(credits)
+  expect(credits.closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(credits)
   expect(screen.getByRole('link', { name: 'Author' })).toHaveAttribute('href', 'https://www.pexels.com/@author')
   expect(screen.getByRole('link', { name: 'Pexels' })).toHaveAttribute('href', 'https://www.pexels.com/photo/1')
 })

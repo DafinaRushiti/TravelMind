@@ -12,6 +12,71 @@ function renderPage() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
 }
 
+it('keeps mixed help and planning turns in the order the traveler sent them', async () => {
+  global.fetch = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/trips?page=1')
+    ? { ok: true, json: async () => ({ trips: [], hasMore: false }) }
+    : url.endsWith('/api/ai/planning-context')
+      ? { ok: true, json: async () => ({ context: { destination: 'Paris', start_date: null, end_date: null, selected_day: null, interests: [], pace: null, commitments: [] }, questions: ['When does your trip start, and how many days will you be there?'] }) }
+      : { ok: true, json: async () => ({ favorites: [] }) })
+  renderPage()
+  const composer = screen.getByRole('textbox', { name: 'Ask AI Guide' })
+  fireEvent.change(composer, { target: { value: 'how to use this' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/Plan for me drafts all days/)
+  fireEvent.change(composer, { target: { value: 'Paris for three days' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await within(screen.getByLabelText('Trip brief conversation')).findByText('Paris for three days')
+  const transcript = screen.getByRole('region', { name: 'AI Guide conversation' }).textContent ?? ''
+  expect(transcript.indexOf('how to use this')).toBeLessThan(transcript.indexOf('Paris for three days'))
+  expect(transcript.indexOf('Plan for me drafts all days')).toBeLessThan(transcript.indexOf('Paris for three days'))
+  expect(transcript.indexOf('Paris for three days')).toBeLessThan(transcript.indexOf('When does your trip start'))
+})
+
+it('shows the date summary after the trip sentence that produced it', async () => {
+  global.fetch = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/trips?page=1')
+    ? { ok: true, json: async () => ({ trips: [], hasMore: false }) }
+    : url.endsWith('/api/ai/planning-context')
+      ? { ok: true, json: async () => ({ context: { destination: 'Paris', start_date: '2027-10-02', end_date: '2027-10-04', selected_day: null, duration_days: 3, interests: ['sights'], pace: 'balanced', commitments: [] }, questions: [] }) }
+      : { ok: true, json: async () => ({ destinations: [], favorites: [] }) })
+  renderPage()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Paris from 2 October to 4 October' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/I’m planning 3 sightseeing days/)
+  const transcript = screen.getByRole('region', { name: 'AI Guide conversation' }).textContent ?? ''
+  expect(transcript.indexOf('Paris from 2 October to 4 October')).toBeLessThan(transcript.indexOf('I’m planning 3 sightseeing days'))
+})
+
+async function skipWalkingPreference() {
+  await screen.findByRole('button', { name: 'Balanced (4 km)' })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'skip' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+}
+
+it('answers interests with surprise me before offering walking buttons without rewriting the earlier question', async () => {
+  const city = { id: 'ibiza', name: 'Ibiza', country: 'Spain', latitude: 38.9, longitude: 1.4, provider: 'Mapbox', timezone: 'Europe/Madrid' }
+  global.fetch = jest.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith('/api/ai/planning-context')) return { ok: true, json: async () => ({ context: { destination: 'Ibiza', start_date: '2026-12-12', end_date: '2026-12-14', selected_day: null, interests: [], pace: null, commitments: [] }, questions: [] }) }
+    if (url.includes('/api/destinations/search')) return { ok: true, json: async () => ({ destinations: [city] }) }
+    if (url.endsWith('/api/destinations/trip-preview')) return { ok: true, json: async () => ({ destination: city, days: [{ date: '2026-12-12', day_number: 1 }], saved: false }) }
+    return { ok: true, json: async () => ({ trips: [], favorites: [], hasMore: false }) }
+  })
+  renderPage()
+  const composer = screen.getByRole('textbox', { name: 'Ask AI Guide' })
+  fireEvent.change(composer, { target: { value: 'Ibiza from 12 to 14 December 2026' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText('What would you like to see or eat? You can also say surprise me.')
+  expect(screen.queryByRole('button', { name: 'Balanced (4 km)' })).not.toBeInTheDocument()
+  fireEvent.change(composer, { target: { value: 'surprise me' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByRole('button', { name: 'Balanced (4 km)' })
+  const question = screen.getByText('What would you like to see or eat? You can also say surprise me.')
+  const answer = screen.getByText('surprise me', { exact: true })
+  expect(question.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getAllByText('What would you like to see or eat? You can also say surprise me.')).toHaveLength(1)
+  expect(screen.getAllByText('surprise me', { exact: true })).toHaveLength(1)
+  expect(screen.getAllByText('How much would you like to walk?', { exact: true })).toHaveLength(1)
+})
+
 it('keeps linked trip and day context when navigating while Guide stays mounted', async () => {
   const plans = {
     'trip-a': { id: 'trip-a', title: 'Barcelona break', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-02-28' },
@@ -24,10 +89,10 @@ it('keeps linked trip and day context when navigating while Guide stays mounted'
   }))
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><Link to="/ai-guide?trip=trip-b&day=day-b">Switch linked trip</Link><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
-  expect((await screen.findAllByRole('heading', { name: /2028-02-28/ })).length).toBeGreaterThan(0)
+  expect((await screen.findAllByRole('heading', { name: /28 Feb 2028/ })).length).toBeGreaterThan(0)
   expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-a')
   fireEvent.click(screen.getByRole('link', { name: 'Switch linked trip' }))
-  expect((await screen.findAllByRole('heading', { name: /2028-03-01/ })).length).toBeGreaterThan(0)
+  expect((await screen.findAllByRole('heading', { name: /1 Mar 2028/ })).length).toBeGreaterThan(0)
   expect(screen.getByRole('combobox', { name: 'Trip context' })).toHaveValue('trip-b')
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b'))
 })
@@ -54,6 +119,10 @@ it('keeps trip, day, and draft across mobile planning views and focuses a saved 
   fireEvent.click(screen.getByRole('button', { name: /^map$/i }))
   expect(screen.getByRole('button', { name: /^map$/i })).toHaveAttribute('aria-pressed', 'true')
   expect(await screen.findByText(/Verified map markers/)).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-a' } })
+  expect(screen.getByRole('button', { name: /^map$/i })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Trip day' }), { target: { value: 'day-b' } })
+  expect(screen.getByRole('button', { name: /^map$/i })).toHaveAttribute('aria-pressed', 'true')
   fireEvent.click(screen.getByRole('button', { name: /^guide$/i }))
   expect(screen.getByRole('textbox', { name: 'Ask AI Guide' })).toHaveValue('Keep this draft')
   expect(screen.getByRole('combobox', { name: 'Trip context' })).toHaveValue('trip-a')
@@ -61,6 +130,7 @@ it('keeps trip, day, and draft across mobile planning views and focuses a saved 
 })
 
 it('sends selected trip context through Express and displays the reply', async () => {
+  const requestSubmit = jest.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(() => { throw new Error('requestSubmit unavailable') })
   const fetchMock = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/trips?page=1') ?
     { ok: true, json: async () => ({ trips: [{ id: 'trip-a', title: 'Barcelona break', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2026-10-01', end_date: '2026-10-04' }] }) } : url.endsWith('/api/trips/trip-a/itinerary') ?
     { ok: true, json: async () => ({ trip: { revision: 0 }, days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [] }] }) } :
@@ -70,19 +140,22 @@ it('sends selected trip context through Express and displays the reply', async (
   await screen.findByRole('option', { name: /Barcelona break/ })
   fireEvent.change(screen.getByRole('combobox', { name: 'Trip context' }), { target: { value: 'trip-a' } })
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'What can I do?' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { key: 'Enter' })
   expect(await screen.findByText('Explore the old town in the afternoon.')).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/chat', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ message: 'What can I do?', trip_id: 'trip-a', history: [] }),
+    method: 'POST', body: JSON.stringify({ message: 'What can I do?', language: 'en', trip_id: 'trip-a', history: [] }),
     headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
   }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'And tomorrow?' } })
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { key: 'Enter', shiftKey: true })
+  expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(2))
   const followUp = JSON.parse(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')[1][1].body)
   expect(followUp).toEqual(expect.objectContaining({ message: 'And tomorrow?', trip_id: 'trip-a', history: [
     { role: 'user', content: 'What can I do?' }, { role: 'assistant', content: 'Explore the old town in the afternoon.' },
   ] }))
+  requestSubmit.mockRestore()
 })
 
 it('keeps the question available after a provider failure', async () => {
@@ -125,7 +198,7 @@ it('asks a focused follow-up and keeps corrected context through the next extrac
     if (url.endsWith('/api/ai/planning-context')) {
       const count = fetchMock.mock.calls.filter(([calledUrl]: [string]) => calledUrl.endsWith('/api/ai/planning-context')).length
       return { ok: true, json: async () => count === 1
-        ? { context: initial, questions: ['Which trip day would you like to plan first?'] }
+        ? { context: initial, questions: ['What would you like to see?'] }
         : { context: { ...initial, destination: 'Lyon', selected_day: '2028-10-04' }, questions: [] } }
     }
     throw new Error(`Unexpected request: ${url}`)
@@ -135,7 +208,7 @@ it('asks a focused follow-up and keeps corrected context through the next extrac
   fireEvent.click(screen.getByRole('button', { name: 'Choose with me' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Paris October 2 to 6 2028' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  expect(await screen.findByText(/Which trip day would you like to plan first/)).toBeInTheDocument()
+  expect(await screen.findByText('What would you like to see?', { exact: true })).toBeInTheDocument()
   fireEvent.click(screen.getByText('Edit trip details'))
   fireEvent.change(screen.getByRole('textbox', { name: 'Brief destination' }), { target: { value: 'Lyon' } })
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Plan October 4 first' } })
@@ -194,6 +267,7 @@ it('plans a verified trip automatically after required details without saving it
   await screen.findByLabelText('Editable trip brief')
   fireEvent.click(screen.getByText('Edit trip details'))
   expect(screen.queryByText(/Which trip day/)).not.toBeInTheDocument()
+  await skipWalkingPreference()
   expect(await screen.findByText(/I drafted 1 day using 1 verified place/)).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Confirm and create trip' })).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/new-trip/select-places', expect.objectContaining({ method: 'POST' }))
@@ -259,14 +333,15 @@ it('shows backend-verified AI place cards for an unsaved trip without requiring 
   await screen.findByLabelText('Editable trip brief')
   fireEvent.click(screen.getByText('Edit trip details'))
   await screen.findByText(/Destination checked:/)
+  await skipWalkingPreference()
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Which museums should I visit?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(await screen.findByText('Real museum')).toBeInTheDocument()
-  expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/chat', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ message: 'Which museums should I visit?', destination_selection: {
+  const chatCall = fetchMock.mock.calls.find(call => call[0] === 'http://localhost:3000/api/ai/chat')
+  expect(chatCall).toBeDefined()
+  expect(JSON.parse(String(chatCall?.[1]?.body))).toMatchObject({ message: 'Which museums should I visit?', destination_selection: {
       destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-03-01',
-    }, history: [] }),
-  }))
+    }, history: [] })
   fireEvent.click(screen.getByRole('button', { name: 'Show another' }))
   expect(screen.getByText('Other place 4')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Show another' }))
@@ -292,6 +367,7 @@ it('revises an unsaved day from Guide using its verified places and selected con
   await screen.findByLabelText('Editable trip brief')
   fireEvent.click(screen.getByText('Edit trip details'))
   await screen.findByText(/Destination checked:/)
+  await skipWalkingPreference()
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Show me a museum' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Include in preview' }))
@@ -408,6 +484,119 @@ it('offers verified restaurant choices for a saved-day add request and saves onl
   expect(fetchMock).not.toHaveBeenCalledWith('http://localhost:3000/api/trip-days/day-a/places', expect.anything())
   fireEvent.click(screen.getAllByRole('button', { name: 'Add to this day' })[0])
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/trip-days/day-a/places', expect.objectContaining({ method: 'POST', body: JSON.stringify({ place_id: 'restaurant-a', expected_revision: 1 }) })))
+  expect(await screen.findByText(/Added Trattoria Milano to this day/)).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'that should be enough' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.queryByRole('region', { name: 'Nearby place choices' })).not.toBeInTheDocument()
+  expect(screen.getByText(/I closed those choices for Day 2/)).toBeInTheDocument()
+  expect(fetchMock.mock.calls.some(([url]) => url === 'http://localhost:3000/api/ai/chat')).toBe(false)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'add another restaurant' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByRole('button', { name: 'Done choosing' })).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'i like it that way' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.queryByRole('region', { name: 'Nearby place choices' })).not.toBeInTheDocument()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'add another restaurant' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByRole('button', { name: 'Done choosing' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Done choosing' }))
+  expect(screen.queryByRole('region', { name: 'Nearby place choices' })).not.toBeInTheDocument()
+})
+
+it('expands all drafted days to five verified places through the Guide conversation', async () => {
+  const dates = ['2028-10-02', '2028-10-03', '2028-10-04']
+  const destination = { id: 'berlin-city', name: 'Berlin', country: 'Germany', latitude: 52.52, longitude: 13.405, timezone: 'Europe/Berlin', provider: 'Mapbox' }
+  const places = Array.from({ length: 15 }, (_, index) => ({ id: `geo-${index + 1}`, name: `Place ${index + 1}`, latitude: 52.52, longitude: 13.405, category: 'tourism.sights', address: 'Berlin', provider: 'Geoapify', attribution: 'Geoapify' }))
+  const selections: { target_stops_per_day?: number; required_stops?: { day_date: string; place_id: string }[] }[] = []
+  global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+    const body = options?.body ? JSON.parse(String(options.body)) as Record<string, unknown> : {}
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [] }) }
+    if (url.endsWith('/api/ai/planning-context')) return { ok: true, json: async () => ({ context: { destination: 'Berlin, Germany', start_date: dates[0], end_date: dates[2], selected_day: null, interests: ['art'], pace: 'balanced', commitments: [] }, questions: [] }) }
+    if (url.includes('/api/destinations/search')) return { ok: true, json: async () => ({ destinations: [destination] }) }
+    if (url.endsWith('/api/destinations/trip-preview')) return { ok: true, json: async () => ({ destination, days: dates.map((date, index) => ({ date, day_number: index + 1 })), saved: false }) }
+    if (url.endsWith('/api/ai/new-trip/select-places')) {
+      selections.push(body)
+      const target = body.target_stops_per_day === 5 ? 5 : 2
+      return { ok: true, json: async () => ({ places, days: dates.map((date, index) => ({ date, place_ids: places.slice(index * 5, index * 5 + target).map(place => place.id) })) }) }
+    }
+    if (url.endsWith('/api/ai/new-trip/day-preview')) {
+      const ids = body.place_ids as string[]
+      return { ok: true, json: async () => ({ preview: { destination, day_date: body.day_date, items: ids.map((id, index) => ({ place_id: id, name: places.find(place => place.id === id)?.name, address: 'Berlin', latitude: 52.52, longitude: 13.405, start_time: `${String(8 + index * 2).padStart(2, '0')}:00`, duration_minutes: 60, duration_is_suggestion: true })), route: null, route_unavailable: true, saved: false } }) }
+    }
+    if (url.endsWith('/api/ai/new-trip/multi-day-proposals')) return { ok: true, json: async () => ({ proposal: { id: '00000000-0000-4000-8000-000000000001', title: 'Berlin trip', destination_name: 'Berlin', destination_country: 'Germany', start_date: dates[0], end_date: dates[2], day_date: dates[0], expires_at: '2028-10-02T12:00:00Z', status: 'pending', trip_id: null, operations: [] } }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  renderPage()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Berlin from October 2 to 4, 2028, art' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await skipWalkingPreference()
+  await screen.findByText(/I drafted 3 days using 15 verified places|I drafted 3 days using 6 verified places/)
+  expect(selections[0].target_stops_per_day).toBeUndefined()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Can we add like 5 places for each day instead?' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/I drafted 3 days with 5 verified places each/)
+  expect(selections[1].target_stops_per_day).toBe(5)
+  expect(selections[1].required_stops).toHaveLength(6)
+})
+it('asks how to split a whole-trip total before drafting and uses the clarified daily count', async () => {
+  const dates = ['2028-10-02', '2028-10-03', '2028-10-04']
+  const destination = { id: 'berlin-city', name: 'Berlin', country: 'Germany', latitude: 52.52, longitude: 13.405, timezone: 'Europe/Berlin', provider: 'Mapbox' }
+  const places = Array.from({ length: 6 }, (_, index) => ({ id: `geo-${index + 1}`, name: `Place ${index + 1}`, latitude: 52.52, longitude: 13.405, category: 'tourism.sights', address: 'Berlin', provider: 'Geoapify', attribution: 'Geoapify' }))
+  const selections: Record<string, unknown>[] = []
+  let briefCalls = 0
+  global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+    const body = options?.body ? JSON.parse(String(options.body)) as Record<string, unknown> : {}
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [] }) }
+    if (url.endsWith('/api/ai/planning-context')) return { ok: true, json: async () => ({ context: { destination: 'Berlin, Germany', start_date: dates[0], end_date: dates[2], selected_day: null, total_stops: 6, stops_per_day: ++briefCalls === 1 ? null : 2, max_walking_km: 4, interests: ['art'], pace: 'balanced', commitments: [] }, questions: [] }) }
+    if (url.includes('/api/destinations/search')) return { ok: true, json: async () => ({ destinations: [destination] }) }
+    if (url.endsWith('/api/destinations/trip-preview')) return { ok: true, json: async () => ({ destination, days: dates.map((date, index) => ({ date, day_number: index + 1 })), saved: false }) }
+    if (url.endsWith('/api/ai/new-trip/select-places')) { selections.push(body); return { ok: true, json: async () => ({ places, days: dates.map((date, index) => ({ date, place_ids: places.slice(index * 2, index * 2 + 2).map(place => place.id) })) }) } }
+    if (url.endsWith('/api/ai/new-trip/day-preview')) return { ok: true, json: async () => ({ preview: { destination, day_date: body.day_date, items: (body.place_ids as string[]).map((id, index) => ({ place_id: id, name: id, address: 'Berlin', latitude: 52.52, longitude: 13.405, start_time: `${10 + index * 2}:00`, duration_minutes: 60, duration_is_suggestion: true })), route: null, route_unavailable: true, saved: false } }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  renderPage()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Berlin October 2 to 4, 2028. Six stops total, not six stops each day. Art and balanced walking.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/6 stops for the whole trip.*split/)
+  expect(selections).toHaveLength(0)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Two per day please' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(/I drafted 3 days using 6 verified places/)
+  expect(selections).toHaveLength(1)
+  expect(selections[0].target_stops_per_day).toBe(2)
+})
+
+it('places journey activity after collapsible planning history and answers the next step from trip state', async () => {
+  const trip = { id: 'trip-a', title: 'Pristina trip', destination_name: 'Pristina', destination_country: 'Kosovo', revision: 1 }
+  let journey: object | null = null
+  const fetchMock = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [trip], hasMore: false }) }
+    if (url.endsWith('/api/trips/trip-a/itinerary')) return { ok: true, json: async () => ({ trip, days: [{ id: 'day-a', date: '2026-09-27', day_number: 1, items: [{ id: 'stop-a', title: 'Museum', start_time: '10:00', duration_minutes: 60, place_latitude: 42.66, place_longitude: 21.16 }] }] }) }
+    if (url.endsWith('/api/trips/trip-a/origin')) return { ok: true, json: async () => ({ origin: null }) }
+    if (url.endsWith('/api/trips/trip-a/days/day-a/journey')) {
+      if (options?.method === 'POST') journey = { day_id: 'day-a', current_item_id: 'stop-a', progress: {}, revision: 1, itinerary_revision: 1 }
+      return { ok: true, json: async () => ({ journey, itineraryChanged: false }) }
+    }
+    if (url.endsWith('/api/ai/chat')) return { ok: true, json: async () => ({ reply: 'You have one saved stop.' }) }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'How many stops?' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText('You have one saved stop.')).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Start Journey' }))
+  const history = await screen.findByText(/Planning history/)
+  const active = await screen.findByRole('region', { name: 'Active journey' })
+  expect(history.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(history.closest('details')).not.toHaveAttribute('open')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'what is my next step' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  const answer = screen.getByText(/Continue at the current stop in your journey card/)
+  expect(screen.getByLabelText('Journey controls')).toContainElement(active)
+  expect(screen.getByLabelText('Chat messages')).toContainElement(answer)
+  expect(screen.getByLabelText('Chat messages')).not.toContainElement(active)
+  expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(1)
 })
 
 it('keeps an unsaved manual stop draft while switching Guide, Plan, and Map', async () => {

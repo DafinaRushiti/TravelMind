@@ -11,7 +11,21 @@
     "dev:client": "npm run dev -w client",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client && npm run build -w server",
-    "test": "npm run test -w client && npm run test -w server"
+    "test": "npm run test -w client && npm run test -w server",
+    "test:regression": "node e2e/regression-suite.cjs",
+    "test:regression:live-brief": "npm run build -w server && node e2e/live-brief-regression.cjs && node e2e/live-brief-browser.cjs",
+    "test:regression:live-saved-day": "npm run build -w server && node e2e/live-saved-day-proposal.cjs",
+    "test:regression:live-guided-day": "npm run build -w server && node e2e/live-guided-day.cjs",
+    "test:regression:live-mixed": "npm run build -w server && node e2e/live-mixed-conversations.cjs",
+    "test:regression:live-account": "node e2e/live-account-browser.cjs",
+    "test:regression:live-times": "npm run build -w server && node e2e/live-visit-time-recovery.cjs",
+    "test:regression:active-mixed": "node e2e/saved-day-mixed-plan.cjs --active-journey",
+    "test:regression:live-active-mixed": "npm run build -w server && node e2e/live-saved-day-proposal.cjs --active-journey",
+    "test:regression:live-active-browser": "node e2e/live-active-mixed-browser.cjs",
+    "test:regression:live-count-browser": "node e2e/live-count-scope-browser.cjs",
+    "test:regression:live-role-browser": "node e2e/live-role-mix-browser.cjs",
+    "test:regression:live-role-mix": "npm run build -w server && node e2e/live-role-mix.cjs",
+    "test:regression:live": "npm run build -w server && node e2e/live-brief-regression.cjs && node e2e/live-mixed-conversations.cjs && node e2e/live-saved-day-proposal.cjs && node e2e/live-guided-day.cjs && node e2e/live-guided-day-matrix.cjs"
   },
   "devDependencies": {
     "axe-core": "^4.13.0",

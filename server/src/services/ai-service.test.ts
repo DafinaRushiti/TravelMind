@@ -27,6 +27,16 @@ describe('AI Guide provider', () => {
     expect(body.messages[0].content).toContain('Do not invent exact routes')
   })
 
+  it('asks the model to answer in the selected interface language without renaming places', async () => {
+    process.env.OPENROUTER_API_KEY = 'private-test-key'
+    process.env.OPENROUTER_MODEL = 'test/model'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { role: 'assistant', content: 'Besuche das Museum.' } }] }) } as Response)
+    await expect(askAiGuide('What can I see?', undefined, [], undefined, 'de')).resolves.toBe('Besuche das Museum.')
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { messages: { content: string }[] }
+    expect(body.messages[0].content).toContain('Write the user-facing answer in German.')
+    expect(body.messages[0].content).toContain('Keep provider place names unchanged.')
+  })
+
   it('fails safely when not configured or provider output is malformed', async () => {
     delete process.env.OPENROUTER_API_KEY
     delete process.env.OPENROUTER_MODEL

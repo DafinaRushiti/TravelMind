@@ -1,0 +1,124 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { chromium } = require('playwright')
+const { parse } = require('dotenv')
+const base = 'http://127.0.0.1:5174'
+const project = new URL(parse(fs.readFileSync(path.join(__dirname, '../client/.env'))).VITE_SUPABASE_URL).hostname.split('.')[0]
+const trip = { id: 'mixed-trip', title: 'Pristina trip', destination_name: 'Pristina', destination_country: 'Kosovo', destination_timezone: 'Europe/Belgrade', start_date: '2026-09-28', end_date: '2026-09-29', revision: 1 }
+const days = [1, 2, 3].map(day_number => ({ id: `mixed-day-${day_number}`, day_number, date: `2026-09-${27 + day_number}`, items: [] }))
+// Controlled provider fixtures, not evidence that these venues exist.
+const candidates = [
+  ['breakfast', 'Fixture Breakfast', 'catering.restaurant', '08:00'],
+  ['sight-one', 'Fixture Museum', 'tourism.sights', '10:00'],
+  ['coffee', 'Fixture Cafe', 'catering.cafe', '12:00'],
+  ['sight-two', 'Fixture Monument', 'tourism.sights', '14:00'],
+  ['dinner', 'Fixture Dinner', 'catering.restaurant', '19:00'],
+].map(([id, name, category, start_time]) => ({ id, name, category, start_time, latitude: 42.66, longitude: 21.16, address: 'Fixture Pristina', provider: 'Geoapify', attribution: 'Fixture Geoapify' }))
+const scenarios = require('./saved-day-mixed-cases.cjs')
+const previewOnly = process.argv.includes('--preview-only')
+const activeOnly = process.argv.includes('--active-journey')
+async function run() {
+  fs.mkdirSync(path.join(__dirname, '.artifacts'), { recursive: true })
+  const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true })
+  const results = []
+  try {
+    for (const scenario of scenarios.filter(value => Boolean(value.activeJourney) === activeOnly && (!previewOnly || !value.followUp) && (!process.env.SCENARIO_ID || value.id === process.env.SCENARIO_ID))) for (const width of scenario.responsive ? [360, 768, 1440] : [1440]) {
+      const { message } = scenario
+      const targetDay = days[(scenario.targetDay ?? 2) - 1]
+      const localDays = structuredClone(days)
+      if (scenario.existing) localDays[1].items.push({ id: 'existing-stop', title: 'Existing fixed stop', position: 0, start_time: '07:00:00', duration_minutes: 30, is_fixed: true, external_place_id: 'existing', place_provider: 'geoapify', place_latitude: 42.66, place_longitude: 21.16 })
+      const selected = candidates.filter(place => place.category !== 'tourism.sights')
+      for (let index = 0; index < (scenario.sights ?? 2); index++) selected.push({ ...candidates[1], id: `sight-${index}`, name: `Fixture Sight ${index + 1}`, start_time: `${String(10 + index).padStart(2, '0')}:00` })
+      selected.find(place => place.id === 'coffee').start_time = scenario.coffeeTime ?? '12:00'
+      selected.find(place => place.id === 'dinner').start_time = scenario.dinnerTime ?? '19:00'
+      selected.sort((a, b) => a.start_time.localeCompare(b.start_time))
+      const page = await browser.newPage({ viewport: { width, height: 900 } })
+      page.setDefaultTimeout(10000)
+      const calls = []; const browserErrors = []; let writes = 0; let attempts = 0
+      page.on('pageerror', error => browserErrors.push(error.message))
+      await page.addInitScript(({ project }) => localStorage.setItem(`sb-${project}-auth-token`, JSON.stringify({ access_token: 'fixture', refresh_token: 'fixture', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'mixed-user' } })), { project })
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url()); const method = route.request().method()
+        if (url.pathname.startsWith('/auth/v1/')) return route.fulfill({ json: { user: { id: 'mixed-user' } } })
+        if (url.hostname.endsWith('mapbox.com')) return route.fulfill({ json: url.pathname.includes('/styles/') ? { version: 8, sources: {}, layers: [] } : {} })
+        if (!url.pathname.startsWith('/api/')) return url.origin === base ? route.continue() : route.abort()
+        calls.push({ path: url.pathname, method, body: route.request().postDataJSON() })
+        let json = {}
+        if (url.pathname === '/api/trips') json = { trips: [trip], hasMore: false }
+        else if (url.pathname.endsWith('/itinerary')) json = { trip, days: localDays }
+        else if (url.pathname.endsWith('/journey')) json = { journey: scenario.activeJourney ? { day_id: targetDay.id, current_item_id: 'existing-stop', progress: {}, revision: 1, itinerary_revision: 1 } : null, itineraryChanged: false }
+        else if (url.pathname.endsWith('/origin')) json = { origin: null }
+        else if (url.pathname.endsWith('/route')) json = { route: null }
+        else if (url.pathname === '/api/favorites') json = { favorites: [], hasMore: false }
+        else if (url.pathname.startsWith('/api/places/trip/')) json = { places: selected }
+        else if (url.pathname.endsWith('/image')) json = { image: null }
+        else if (url.pathname === '/api/ai/chat') json = { reply: 'You could visit a cafe, two sights, and restaurants for breakfast and dinner. Which would you like?' }
+        else if (url.pathname === '/api/ai/itinerary/day-proposals') {
+          attempts++
+          assert.equal(route.request().postDataJSON().trip_id, trip.id)
+          const requestedDays = (scenario.requestedDays ?? [scenario.targetDay ?? 2]).map(number => days[number - 1])
+          assert.deepEqual(route.request().postDataJSON().day_ids, requestedDays.map(day => day.id))
+          if (scenario.providerFailure && attempts === 1) return route.fulfill({ status: 502, json: { error: { code: 'AI_UNAVAILABLE', message: 'Planning temporarily unavailable. Try again.' } } })
+          const additions = selected.map(place => ({ item_id: null, place_id: place.id, name: place.name, start_time: place.start_time, duration_minutes: 45, role: place.id === 'coffee' ? 'coffee' : place.id === 'breakfast' ? 'breakfast' : place.id === 'dinner' ? 'dinner' : 'sight' }))
+          json = { proposal: { id: '00000000-0000-4000-8000-000000000003', trip_id: trip.id, expires_at: new Date(Date.now() + 600000).toISOString(), days: requestedDays.map(day => ({ day_id: day.id, day_date: day.date, retained_stop_count: scenario.existing && day.id === targetDay.id ? 1 : 0, items: additions, full_schedule: additions, schedule_review: { note: 'Fixture walking review' } })) } }
+        }
+        else if (url.pathname.endsWith('/day-proposals/00000000-0000-4000-8000-000000000003/apply')) { writes++; json = { proposal: { trip_id: trip.id, status: 'applied' } } }
+        else if (url.pathname === '/api/ai/itinerary/proposals') {
+          assert.equal(route.request().postDataJSON().trip_id, trip.id)
+          assert.equal(route.request().postDataJSON().day_id, targetDay.id)
+          attempts++
+          if (scenario.providerFailure && attempts === 1) return route.fulfill({ status: 502, json: { error: { code: 'AI_UNAVAILABLE', message: 'Planning temporarily unavailable. Try again.' } } })
+          json = { proposal: { id: 'mixed-proposal', trip_id: trip.id, expires_at: new Date(Date.now() + 600000).toISOString(), items: selected.map(place => ({ favorite_id: place.id, day_id: targetDay.id, name: place.name, address: place.address, latitude: place.latitude, longitude: place.longitude, start_time: place.start_time, duration_minutes: 45 })) } }
+        } else if (method !== 'GET') {
+          writes++
+          return route.fulfill({ status: 409, json: { error: { code: 'TEST_UNEXPECTED_WRITE', message: 'Do not save before confirmation.' } } })
+        }
+        return route.fulfill({ json })
+      })
+      try {
+        await page.goto(`${base}/ai-guide?trip=${trip.id}&day=${targetDay.id}`)
+        await page.getByRole('combobox', { name: 'Trip day' }).selectOption(targetDay.id)
+        if (scenario.activeJourney) await page.getByRole('heading', { name: 'Your journey', exact: true }).waitFor()
+        await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill(message)
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
+        if (scenario.followUp) {
+          await page.getByRole('heading', { name: 'Review proposed additions', exact: true }).waitFor()
+          await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill(scenario.followUp)
+          await page.getByRole('button', { name: 'Send', exact: true }).click()
+          await page.getByText(/reviewed places and visit times are saved/).waitFor()
+          assert.equal(writes, 1, 'Follow-up applies the reviewed proposal once')
+          results.push({ scenario: scenario.id, width, message, passed: true })
+          await page.close()
+          continue
+        }
+        if (scenario.providerFailure) {
+          await page.getByRole('alert').filter({ hasText: /temporarily unavailable/ }).waitFor()
+          await page.getByRole('button', { name: 'Try again', exact: true }).click()
+        }
+        await page.getByRole('heading', { name: 'Review proposed additions', exact: true }).waitFor()
+        const review = page.getByRole('region', { name: 'Saved day proposal' })
+        assert.equal(await review.locator('ol > li').count(), selected.length * (scenario.requestedDays?.length ?? 1), 'Requested meal, cafe and sightseeing counts on every requested day')
+        for (const candidate of selected) await review.getByText(`${candidate.start_time} · ${candidate.name}`, { exact: false }).first().waitFor()
+        assert.ok(await review.getByRole('button', { name: 'Confirm and save these stops' }).isEnabled())
+        assert.ok(calls.some(call => call.path === '/api/ai/itinerary/day-proposals'), 'Request a reviewable proposal for the selected day, without favorites')
+        assert.equal(writes, 0, 'No itinerary writes before explicit confirmation')
+        if (scenario.cancel) {
+          await review.getByRole('button', { name: 'Discard proposal', exact: true }).click()
+          assert.equal(await page.getByRole('heading', { name: 'Review proposed additions', exact: true }).count(), 0)
+          assert.equal(writes, 0, 'Discard does not save')
+        }
+        assert.deepEqual(browserErrors, [])
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+        results.push({ scenario: scenario.id, width, message, passed: true })
+      } catch (error) {
+        fs.writeFileSync(path.join(__dirname, `.artifacts/saved-day-${scenario.id}-${width}.txt`), await page.locator('body').innerText().catch(() => 'Body unavailable'))
+        results.push({ scenario: scenario.id, width, message, passed: false, error: error.message, browserErrors, writes, calls })
+        console.error(`${width}px ${scenario.id} FAIL: ${error.message.split('\n')[0]}. Calls: ${calls.filter(call => call.method === 'POST').map(call => call.path).join(', ')}`)
+      } finally { await page.close() }
+    }
+  } finally { await browser.close() }
+  fs.writeFileSync(path.join(__dirname, `.artifacts/saved-day-mixed-${activeOnly ? 'active' : previewOnly ? 'preview' : 'plan'}-report.json`), JSON.stringify({ mockedProviders: true, results }, null, 2))
+  assert.equal(results.filter(result => !result.passed).length, 0, 'Saved-day mixed-plan regressions failed; see .artifacts/saved-day-mixed-plan-report.json')
+}
+run().catch(error => { console.error(error.message); process.exitCode = 1 })

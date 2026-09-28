@@ -19,12 +19,12 @@ describe('My Trips', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search your trips' }), { target: { value: 'Milan' } })
     fireEvent.click(screen.getByRole('button', { name: /completed 1/i }))
     expect(screen.queryByRole('heading', { name: 'Rome weekend' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Review trip' })).toHaveAttribute('href', '/trips/second')
+    expect(screen.getByRole('link', { name: 'Review trip' })).toHaveAttribute('href', '/ai-guide?trip=second&view=plan')
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search your trips' }), { target: { value: 'Paris' } })
     expect(screen.getByText('No matching trips')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(screen.getByRole('heading', { name: 'Rome weekend' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Start Journey' })).toHaveAttribute('href', '/ai-guide?trip=first&journey=start')
+    expect(screen.getByRole('link', { name: /Continue planning/ })).toHaveAttribute('href', '/ai-guide?trip=first&view=guide')
   })
   it('creates, edits, and deletes a trip through the Express API', async () => {
     let trip: Record<string, unknown> | null = null
@@ -61,7 +61,7 @@ describe('My Trips', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findByRole('heading', { name: 'Barcelona adventure' })).toBeInTheDocument()
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete trip' }))
     await waitFor(() => expect(screen.getByText('No trips yet')).toBeInTheDocument())
     expect(confirm).toHaveBeenCalled()
     confirm.mockRestore()

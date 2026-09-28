@@ -1,17 +1,20 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { authenticatedRequest } from '../services/authenticated-api'
 import { Button } from './ui/button'
+import { placeCategory } from '../lib/presentation'
 import { PlacePhoto } from './PlacePhoto'
 import { chooseGuideVoice } from '../lib/speech-voice'
 
 type Journey = { day_id: string; current_item_id: string | null; progress: Record<string, 'arrived' | 'visited' | 'skipped'>; revision: number; itinerary_revision: number }
-type Stop = { id: string; title: string; external_place_id?: string | null }
+type Stop = { id: string; title: string; start_time?: string | null; duration_minutes?: number | null; place_latitude?: number | null; place_longitude?: number | null; external_place_id?: string | null }
+type RouteSummary = { distanceMeters: number; durationSeconds: number }
 type GuideReply = { kind: 'arrival_choices'; choices: { id: string; name: string }[]; message: string } | { kind: 'explanation'; item_id: string; name: string; place?: { address: string | null; category: string | null; destination: string; country: string | null; provider: string | null; description?: string | null; website?: string | null }; explanation: string; notice: string[]; grounded: boolean; sources: { title: string; url: string; license: string }[] }
 export type JourneyGuideHandle = { ask: (message: string) => Promise<void> }
 
-export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; tripId: string; dayId: string; tripRevision: number; stops: Stop[]; startOnOpen?: boolean; onActive: (active: boolean) => void; onBusy: (busy: boolean) => void; onShowMap?: (itemId: string) => void }>(function JourneyGuide({ session, tripId, dayId, tripRevision, stops, startOnOpen = false, onActive, onBusy, onShowMap }, ref) {
+export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; tripId: string; dayId: string; tripRevision: number; stops: Stop[]; routeSummary?: RouteSummary | null; nextDay?: { id: string; date: string } | null; onNextDay?: (id: string) => void; startOnOpen?: boolean; onActive: (active: boolean) => void; onBusy: (busy: boolean) => void; onShowMap?: (itemId: string) => void; onCurrentStopChange?: (itemId: string | null) => void; controlsContainer?: HTMLElement | null; onConversationChange?: () => void }>(function JourneyGuide({ session, tripId, dayId, tripRevision, stops, routeSummary, nextDay, onNextDay, startOnOpen = false, onActive, onBusy, onShowMap, onCurrentStopChange, controlsContainer, onConversationChange }, ref) {
   const queryClient = useQueryClient()
   const key = ['journey', session.user.id, tripId, dayId]
   const path = `/api/trips/${tripId}/days/${dayId}/journey`
@@ -22,13 +25,16 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
   const status = current ? journey?.progress[current.id] : undefined
   const [reply, setReply] = useState<GuideReply | null>(null)
   const [question, setQuestion] = useState('')
+  const [history, setHistory] = useState<{question: string; reply: Extract<GuideReply, {kind: 'explanation'}>}[]>([])
+  const [paused, setPaused] = useState(false)
   const [speechStatus, setSpeechStatus] = useState('')
   const [speaking, setSpeaking] = useState(false)
   const [speechSupported, setSpeechSupported] = useState(false)
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
   const startAttempted = useRef(false)
+  const latestReply = useRef<HTMLElement>(null)
   const action = useMutation({ mutationFn: (input: string | { action: string; itemId: string }) => authenticatedRequest<{ journey: Journey }>(session, path, { method: 'POST', body: JSON.stringify({ action: typeof input === 'string' ? input : input.action, item_id: typeof input === 'string' ? current?.id ?? null : input.itemId, expected_revision: journey?.revision ?? 0, expected_trip_revision: tripRevision }) }), onSuccess: result => { queryClient.setQueryData(key, { journey: result.journey, itineraryChanged: false }); setReply(null); setQuestion('') }, onError: () => { void queryClient.invalidateQueries({ queryKey: key }); void queryClient.invalidateQueries({ queryKey: ['itinerary', session.user.id, tripId] }) } })
-  const guide = useMutation({ mutationFn: (message: string) => authenticatedRequest<GuideReply>(session, path + '/guide', { method: 'POST', body: JSON.stringify({ message }) }), onSuccess: result => setReply(result) })
+  const guide = useMutation({ mutationFn: (message: string) => authenticatedRequest<GuideReply>(session, path + '/guide', { method: 'POST', body: JSON.stringify({ message }) }), onSuccess: (result, message) => { setReply(result); if (result.kind === 'explanation') { setHistory(previous => [...previous, { question: message, reply: result }]); setQuestion('') } } })
   const busy = action.isPending || guide.isPending
   useEffect(() => {
     if (!startOnOpen || startAttempted.current || !state.isSuccess || journey || !stops.length) return
@@ -37,6 +43,7 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
   }, [startOnOpen, state.isSuccess, journey, stops.length, action])
   useEffect(() => { onActive(Boolean(journey)); return () => onActive(false) }, [Boolean(journey), onActive])
   useEffect(() => { onBusy(busy); return () => onBusy(false) }, [busy, onBusy])
+  useEffect(() => { onCurrentStopChange?.(current?.id ?? null) }, [current?.id, onCurrentStopChange])
   useEffect(() => { setSpeechSupported('speechSynthesis' in window); return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel() } }, [])
   useEffect(() => {
     if (!('speechSynthesis' in window)) return
@@ -46,11 +53,12 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
     synthesis.addEventListener?.('voiceschanged', refreshVoices)
     return () => synthesis.removeEventListener?.('voiceschanged', refreshVoices)
   }, [])
-  useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false); setSpeechStatus(''); setReply(null) }, [current?.id, tripRevision])
+  useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false); setPaused(false); setSpeechStatus(''); setReply(null) }, [current?.id, tripRevision])
   useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false) }, [reply])
+  useEffect(() => { if (onConversationChange) onConversationChange(); else latestReply.current?.scrollIntoView?.({ block: 'end' }) }, [history.length, question, guide.isPending, guide.isError, onConversationChange])
   useImperativeHandle(ref, () => ({ ask: async message => { if (changed || busy) return; setQuestion(message); await guide.mutateAsync(message) } }))
   function listen() {
-    if (reply?.kind !== 'explanation' || !reply.grounded || !speechSupported) return
+    if (reply?.kind !== 'explanation' || !speechSupported) return
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance([reply.explanation, ...reply.notice].join('. '))
     const voice = chooseGuideVoice(voices)
@@ -59,31 +67,45 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
     utterance.rate = 0.94
     utterance.onend = () => setSpeaking(false)
     utterance.onerror = () => { setSpeaking(false); setSpeechStatus('Audio could not play. You can still read the guide.') }
-    setSpeaking(true); setSpeechStatus(''); window.speechSynthesis.speak(utterance)
+    setPaused(false); setSpeaking(true); setSpeechStatus(''); window.speechSynthesis.speak(utterance)
   }
   const finished = Boolean(journey && !current)
   const currentIndex = stops.findIndex(stop => stop.id === current?.id)
   const next = currentIndex >= 0 ? stops[currentIndex + 1] : undefined
-  return <section className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4" aria-label="Active journey">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-950">{journey ? 'Your journey' : 'Ready to explore?'}</h3><span className="text-xs text-teal-900">{journey ? `${stops.filter(stop => ['visited', 'skipped'].includes(journey.progress[stop.id])).length}/${stops.length} stops complete` : 'Manual arrival confirmation'}</span></div>
-    {journey && <ol className="flex snap-x gap-2 overflow-x-auto pb-1" aria-label="Journey stops">{stops.map((stop, index) => <li key={stop.id} className={`min-w-32 max-w-44 snap-start rounded-lg border px-3 py-2 text-xs ${stop.id === current?.id ? 'border-teal-600 bg-white text-teal-950' : journey.progress[stop.id] ? 'border-teal-100 bg-teal-100 text-teal-900' : 'border-slate-200 bg-white/60 text-slate-600'}`}><span className="font-bold">{index + 1}. {journey.progress[stop.id] ?? (stop.id === current?.id ? 'Current' : 'Upcoming')}</span><span className="mt-1 block truncate" title={stop.title}>{stop.title}</span></li>)}</ol>}
-    {state.isPending ? <p role="status">Loading journey…</p> : state.isError ? <p role="alert">Journey progress could not load. <button type="button" className="underline" onClick={() => void state.refetch()}>Try again</button></p> : !journey ? <><p className="text-sm text-slate-600">Start this day's itinerary, confirm each arrival, and learn about the places you visit.</p><Button type="button" disabled={busy || !stops.length} onClick={() => action.mutate('start')}>Start Journey</Button></> : changed ? <><p role="status" className="text-sm text-amber-900">Your itinerary changed. Review Plan, then resume. Arrival needs confirmation again.</p><Button type="button" disabled={busy} onClick={() => action.mutate('resume')}>Resume updated journey</Button></> : finished ? <p role="status" className="font-semibold text-teal-900">This day's journey is complete. Choose another day to continue.</p> : current && <>
-      <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">Current stop · {status ?? 'on the way'}</p><h4 className="text-lg font-bold text-slate-950">{current.title}</h4>
-      {current.external_place_id && <PlacePhoto session={session} placeId={current.external_place_id} name={current.title} className="h-36 rounded-xl" />}
-      <div className="flex flex-wrap gap-2">
-        {onShowMap && <Button type="button" variant="outline" onClick={() => onShowMap(current.id)}>View route</Button>}
-        {!status && <Button type="button" disabled={busy} onClick={() => action.mutate('arrive')}>I'm here · Confirm arrival</Button>}
-        {status === 'arrived' && <><Button type="button" disabled={busy} onClick={() => { setQuestion('Tell me about this place and what I should notice.'); guide.mutate('Tell me about this place and what I should notice.') }}>Explain this place</Button><Button type="button" variant="outline" disabled={busy} onClick={() => action.mutate('visited')}>Mark visited</Button></>}
-        {status !== 'visited' && status !== 'skipped' && <Button type="button" variant="outline" disabled={busy} onClick={() => action.mutate('skip')}>Skip stop</Button>}
-        {(status === 'visited' || status === 'skipped') && <Button type="button" disabled={busy} onClick={() => action.mutate('next')}>Next stop</Button>}
-      </div>{next && <p className="rounded-lg border border-teal-100 bg-white/80 px-3 py-2 text-xs text-slate-700"><span className="font-semibold text-teal-900">Next stop:</span> {next.title}</p>}<p className="text-xs text-slate-600">{status === 'arrived' ? 'Ask your guide about this stop below.' : 'Arrival is confirmed by you; no GPS tracking is used.'}</p>
-    </>}
-    {!state.isPending && !journey && stops.length === 0 && <p role="status" className="text-sm text-teal-900">Add a stop in Plan before starting this day's journey.</p>}
-    {state.isError && <p role="status" className="text-sm text-red-700">{state.error.message}</p>}
-    {question && !changed && <p className="ml-8 rounded-xl bg-sky-100 p-3 text-sm">{question}</p>}
-    {guide.isPending && <p role="status" className="text-sm">Finding sources and preparing your guide…</p>}
-    {reply?.kind === 'arrival_choices' && <div className="space-y-2 rounded-xl bg-white p-3"><p className="text-sm">{reply.message}</p>{reply.choices.map(choice => <Button key={choice.id} type="button" disabled={busy} onClick={() => action.mutate({ action: 'arrive', itemId: choice.id })}>Confirm arrival: {choice.name}</Button>)}</div>}
-    {reply?.kind === 'explanation' && reply.item_id === current?.id && !changed && <article className="space-y-3 rounded-xl bg-white p-4"><h4 className="font-bold">About {reply.name}</h4>{reply.place && <div className="rounded-lg bg-teal-50 p-3 text-sm text-slate-700"><p className="font-semibold text-teal-950">Place details</p><p>{reply.place.address || [reply.place.destination, reply.place.country].filter(Boolean).join(', ')}</p>{reply.place.address && <p className="mt-1 text-xs">Trip destination: {[reply.place.destination, reply.place.country].filter(Boolean).join(', ')}</p>}{reply.place.category && <p className="mt-1 text-xs">Category: {reply.place.category}</p>}{reply.place.description && <p className="mt-2">{reply.place.description}</p>}{reply.place.website && <a className="mt-2 inline-block underline" href={reply.place.website} target="_blank" rel="noopener noreferrer">Place website</a>}<p className="mt-1 text-xs">{reply.place.provider === 'geoapify' ? 'Place data: © OpenStreetMap contributors · Geoapify' : 'Place details saved in your itinerary'}</p></div>}<p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{reply.explanation}</p>{reply.notice.length > 0 && <div><h5 className="text-sm font-semibold">What to notice</h5><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{reply.notice.map((text, index) => <li key={index}>{text}</li>)}</ul></div>}{reply.sources.length > 0 && <div className="space-y-1 border-t pt-2 text-xs text-slate-600"><p className="font-semibold">Sources</p>{reply.sources.map(source => <p key={source.url}><a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> · {source.license}</p>)}</div>}{reply.grounded && (speechSupported ? <div className="flex flex-wrap items-end gap-2"><Button type="button" onClick={listen} disabled={speaking}>Listen</Button>{speaking && <Button type="button" variant="outline" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false) }}>Stop audio</Button>}</div> : <p className="text-xs text-slate-600">Read the guide here; audio is unavailable in this browser.</p>)}{speechStatus && <p role="status" className="text-xs text-slate-600">{speechStatus}</p>}</article>}
-    {(action.isError || guide.isError) && <p role="alert" className="text-sm text-red-700">{action.error?.message ?? guide.error?.message}</p>}
-  </section>
+  const controls = <section className={controlsContainer ? "space-y-1.5 rounded-xl border border-teal-200 bg-teal-50/60 p-2" : "space-y-3 rounded-2xl border border-teal-200 bg-teal-50/60 p-3 sm:p-4"} aria-label="Active journey">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-950">{journey ? 'Your journey' : 'Ready to explore?'}</h3>{journey && <span className="text-xs text-teal-900">{stops.filter(stop => ['visited', 'skipped'].includes(journey.progress[stop.id])).length}/{stops.length} complete</span>}</div>
+      {journey && <ol className="relative flex gap-2 overflow-x-auto pb-1" aria-label="Journey stops">{stops.map((stop,index) => <li key={stop.id} title={stop.title} className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${stop.id === current?.id ? 'border-teal-600 bg-white font-bold text-teal-950' : 'border-teal-100 text-slate-600'}`}><span>{index+1}</span><span className="max-w-24 truncate">{stop.title}</span><span className="sr-only">{journey.progress[stop.id] ?? 'Upcoming'}</span>{journey.progress[stop.id]==='visited' ? '✓' : journey.progress[stop.id]==='skipped' ? '–' : ''}</li>)}</ol>}
+      {state.isPending ? <p role="status" className="text-sm">Loading journey?</p> : state.isError ? <p role="alert" className="text-sm">Journey progress could not load. <button type="button" className="underline" onClick={() => void state.refetch()}>Try again</button></p> : !journey ? <div className="space-y-3"><p className="text-sm text-slate-700">Ready for the day? Review your stops before you set off.</p><ol className="space-y-1.5 text-sm">{stops.map((stop, index) => <li key={stop.id} className="flex gap-2"><span className="font-semibold text-teal-800">{index + 1}.</span><span>{stop.title}{stop.start_time && <span className="text-slate-500"> ? {stop.start_time.slice(0, 5)}</span>}</span></li>)}</ol>{routeSummary && <p className="text-xs text-slate-700">About {(routeSummary.distanceMeters / 1000).toFixed(1)} km ? {Math.round(routeSummary.durationSeconds / 60)} min walking between mapped stops via Mapbox.</p>}<p className="text-xs text-slate-600">Opening hours and bookings have not been verified. Check them before leaving.</p><Button size={controlsContainer ? "sm" : "default"} type="button" disabled={busy || !stops.length} onClick={() => action.mutate('start')}>Start Journey</Button></div> : changed ? <><p role="status" className="text-sm text-amber-900">Your itinerary changed. Review Plan, then resume. Confirm arrival again when you are ready.</p><Button size={controlsContainer ? "sm" : "default"} type="button" disabled={busy} onClick={() => action.mutate('resume')}>Resume updated journey</Button></> : finished ? <div className="space-y-3" role="status"><p className="font-semibold text-teal-900">Day complete</p><p className="text-sm text-slate-700">Visited {stops.filter(stop => journey.progress[stop.id] === 'visited').length} ? Skipped {stops.filter(stop => journey.progress[stop.id] === 'skipped').length}</p>{nextDay && onNextDay && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" onClick={() => onNextDay(nextDay.id)}>View next day ? {nextDay.date}</Button>}</div> : current && <>
+        <div className={controlsContainer ? "flex flex-wrap items-baseline gap-x-2" : undefined}><p className="text-xs font-semibold text-teal-800">{status === 'arrived' ? 'You have arrived' : 'Current stop'}</p><h4 className={controlsContainer ? "text-sm font-bold text-slate-950" : "mt-1 text-lg font-bold text-slate-950"}>{current.title}</h4></div>
+        {!controlsContainer && current.external_place_id && history.at(-1)?.reply.item_id !== current.id && <PlacePhoto session={session} placeId={current.external_place_id} name={current.title} className="h-36 rounded-xl sm:h-44" />}
+        <div className="flex flex-wrap gap-2">
+          {!status && <Button size={controlsContainer ? "sm" : "default"} type="button" disabled={busy} onClick={() => action.mutate('arrive')}>I'm here · Confirm arrival</Button>}
+          {status === 'arrived' && <Button size={controlsContainer ? "sm" : "default"} type="button" disabled={busy} onClick={() => { setQuestion('Give me a 30-second introduction to this place and up to two things to notice.'); guide.mutate('Give me a 30-second introduction to this place and up to two things to notice.') }}>Explain this place</Button>}
+          {status === 'arrived' && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={() => action.mutate('visited')}>Mark visited</Button>}
+          {(status === 'visited' || status === 'skipped') && <Button size={controlsContainer ? "sm" : "default"} type="button" disabled={busy} onClick={() => action.mutate('next')}>{next ? 'Next stop' : 'Finish day'}</Button>}
+          {onShowMap && current.place_latitude != null && current.place_longitude != null && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" onClick={() => onShowMap(current.id)}>Walking directions</Button>}
+          {status !== 'visited' && status !== 'skipped' && <details className={controlsContainer ? undefined : "w-full"}><summary className="cursor-pointer py-2 text-xs font-semibold text-teal-800">Stop options</summary><Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={() => action.mutate('skip')}>Skip stop</Button></details>}
+        </div>
+        {next && !controlsContainer && <p className="text-xs text-slate-600">Next: <span className="font-semibold">{next.title}</span></p>}
+      </>}
+      {!state.isPending && !journey && stops.length===0 && <p role="status" className="text-sm text-teal-900">Add a stop in Plan before starting this day’s journey.</p>}
+      {state.isError && <p className="text-xs text-red-700">{state.error.message}</p>}
+      {action.isError && <p role="alert" className="text-sm text-red-700">{action.error.message}</p>}
+    </section>
+  return <>
+    {journey && controlsContainer ? createPortal(controls, controlsContainer) : controls}
+    <div className="space-y-4" aria-label="Place guide conversation">
+      {history.map((entry,index) => <div key={index} className="space-y-3"><p className="ml-8 rounded-2xl bg-sky-100 p-3 text-sm">{entry.question}</p><article ref={index === history.length - 1 ? latestReply : undefined} className="space-y-3 rounded-2xl border border-slate-100 bg-white p-4">{index === history.length - 1 && current?.id === entry.reply.item_id && current.external_place_id && <PlacePhoto session={session} placeId={current.external_place_id} name={current.title} className="h-36 rounded-xl sm:h-44" />}<h4 className="font-bold text-slate-950">About {entry.reply.name}</h4><p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{entry.reply.explanation}</p>
+        {entry.reply.notice.length>0 && <div><h5 className="text-sm font-semibold">What to notice</h5><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{entry.reply.notice.map((notice,i)=><li key={i}>{notice}</li>)}</ul></div>}
+        {entry.reply.place && <details className="text-xs text-slate-600"><summary className="cursor-pointer py-2 font-semibold">Place details</summary><p>{entry.reply.place.address || [entry.reply.place.destination,entry.reply.place.country].filter(Boolean).join(', ')}</p><p>{placeCategory(entry.reply.place.category)}</p>{entry.reply.place.description && <p className="mt-2">{entry.reply.place.description}</p>}{entry.reply.place.website && <a href={entry.reply.place.website} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block underline">Place website</a>}<p className="mt-2">{entry.reply.place.provider==='geoapify' ? '© OpenStreetMap contributors · Geoapify' : 'Details saved in your itinerary'}</p></details>}
+        {entry.reply.sources.length>0 && <div className="border-t border-slate-100 pt-2 text-xs text-slate-600"><p className="font-semibold">Sources</p>{entry.reply.sources.map(source=><p key={source.url} className="mt-1"><a href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a> · {source.license}</p>)}</div>}
+      </article></div>)}
+      {question && !changed && <p className="ml-8 rounded-2xl bg-sky-100 p-3 text-sm">{question}</p>}
+      {guide.isPending && <p role="status" className="text-sm text-slate-600">Finding sources and preparing your guide…</p>}
+      {reply?.kind==='arrival_choices' && <div className="space-y-2 rounded-xl bg-white p-3"><p className="text-sm">{reply.message}</p>{reply.choices.map(choice=><Button key={choice.id} type="button" disabled={busy} onClick={()=>action.mutate({action:'arrive',itemId:choice.id})}>Confirm arrival: {choice.name}</Button>)}</div>}
+      {reply?.kind==='explanation' && reply.item_id===current?.id && !changed && <div className="flex flex-wrap gap-2">{speechSupported && <><Button size={controlsContainer ? "sm" : "default"} type="button" onClick={listen} disabled={speaking}>Listen</Button>{speaking && <><Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" onClick={()=>{if(paused)window.speechSynthesis.resume();else window.speechSynthesis.pause();setPaused(!paused)}}>{paused ? 'Resume audio' : 'Pause audio'}</Button><Button size={controlsContainer ? "sm" : "default"} type="button" variant="ghost" onClick={()=>{window.speechSynthesis.cancel();setSpeaking(false);setPaused(false)}}>Stop audio</Button></>}</>}{!speechSupported && <p className="text-xs text-slate-600">Audio is unavailable in this browser. You can read the guide above.</p>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Give me a deeper explanation of this place using the sources.');guide.mutate('Give me a deeper explanation of this place using the sources.')}}>Deeper story</Button>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Why was this place built or established? If the sources do not say, tell me that.');guide.mutate('Why was this place built or established? If the sources do not say, tell me that.')}}>Why was it built?</Button>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Why does this place matter? Use only the sources.');guide.mutate('Why does this place matter? Use only the sources.')}}>Why does it matter?</Button>}<Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Tell me more about this place.');guide.mutate('Tell me more about this place.')}}>Tell me more</Button></div>}
+      {speechStatus && <p role="status" className="text-xs text-slate-600">{speechStatus}</p>}
+      {guide.isError && <p role="alert" className="text-sm text-red-700">{guide.error.message}</p>}
+    </div>
+  </>
 })
