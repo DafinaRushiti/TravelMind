@@ -4,7 +4,7 @@ import { fetchProvider } from './provider-request'
 const responseSchema = z.object({ features: z.array(z.object({
   properties: z.object({
     mapbox_id: z.string().min(1).max(512), name: z.string().min(1).max(200),
-    feature_type: z.enum(['place', 'locality']),
+    feature_type: z.enum(['place', 'locality', 'region']),
     coordinates: z.object({ longitude: z.number().finite().min(-180).max(180), latitude: z.number().finite().min(-90).max(90) }),
     context: z.object({ country: z.object({ name: z.string().max(120) }).optional() }).optional(),
   }),
@@ -44,7 +44,7 @@ for (const language of ['en', 'sq', 'de']) {
   for (let first = 65; first <= 90; first++) for (let second = 65; second <= 90; second++) {
     const code = String.fromCharCode(first, second)
     const name = names.of(code)
-    if (name && name !== code) countryCodes.set(normalizeCountry(name), code.toLowerCase())
+    if (name && name !== code) countryCodes.set(normalizeCountry(name), (new Intl.Locale(`und-${code}`).region ?? code).toLowerCase())
   }
 }
 
@@ -65,6 +65,20 @@ export async function searchDestinations(query: string) {
     if (!response.ok) throw new DestinationProviderError('UNAVAILABLE')
     const parsed = responseSchema.safeParse(await response.json() as unknown)
     if (!parsed.success) throw new DestinationProviderError('UNAVAILABLE')
+    const requestedName = normalizeCountry(query.split(',')[0])
+    // Some named destinations are administrative areas rather than city features.
+    // Only an exact provider-named region may supplement the normal city results.
+    if (!parsed.data.features.some(value => normalizeCountry(value.properties.name) === requestedName)) {
+      try {
+        const regionUrl = new URL(url)
+        regionUrl.searchParams.set('types', 'region')
+        const regions = await fetchProvider(regionUrl)
+        if (regions.ok) {
+          const verified = responseSchema.safeParse(await regions.json() as unknown)
+          if (verified.success) parsed.data.features = [...verified.data.features.filter(value => value.properties.feature_type === 'region' && normalizeCountry(value.properties.name) === requestedName), ...parsed.data.features].slice(0, 5)
+        }
+      } catch { /* Keep the original verified city choices when fallback is unavailable. */ }
+    }
     return { destinations: parsed.data.features.filter(({ properties }) => !country || (properties.context?.country?.name && countryCodes.get(normalizeCountry(properties.context.country.name)) === country)).map(({ properties }) => ({
       id: properties.mapbox_id, name: properties.name,
       country: properties.context?.country?.name ?? null,

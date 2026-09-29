@@ -84,3 +84,13 @@ Reference: [Supabase migration workflow](https://supabase.com/docs/guides/deploy
 
 
 `20260929100000_manual_schedule_edits.sql` is additive: two owner-scoped functions for atomic manual time edits; no table/data removal or policy changes. Hosted dry-run showed only this migration pending; it was applied to linked development Supabase on 2026-09-29. A real-user synthetic mapped-trip check passed atomic save, stale revision denial and fixed-conflict rollback, with fixture cleanup afterward.
+
+## Reviewed trip day rollout (P14-T6, 2026-09-29)
+
+Local supabase db push applied both 20260929100000_manual_schedule_edits.sql (previously pending locally) and 20260929160000_trip_day_extension.sql. The latter adds an authenticated atomic RPC; no tables or existing data are removed. Its disposable regression passed:
+
+```powershell
+Get-Content -Raw server/src/db-tests/trip-day-extension.sql | docker exec -i supabase_db_travelmind psql -U postgres -d postgres -v ON_ERROR_STOP=1
+```
+
+Fixtures run in a rolled-back transaction. With explicit user authorization, `20260929160000_trip_day_extension.sql` was applied to linked hosted development project `wrwnrvmvimmtpcryfrqt` on 2026-09-29. The preflight dry run listed only this migration; the push succeeded. The subsequent dry run reported `upToDate: true` with no pending migrations, and all 33 local/remote migration versions match. This confirms database rollout; hosted signed-in application checks, backups and application deployment remain P14-T13.

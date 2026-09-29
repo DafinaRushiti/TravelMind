@@ -47,7 +47,7 @@ async function run() {
         }
         return url.origin === base ? route.continue() : route.abort()
       })
-      await page.goto(`${base}/ai-guide?trip=${trip.id}&day=${day.id}`)
+      await page.goto(`${base}/ai-guide?trip=${trip.id}&day=${day.id}&view=plan`)
       await page.getByRole('button', { name: 'Walking directions', exact: true }).click()
       const panel = page.getByRole('region', { name: 'Walking directions' })
       await panel.getByRole('button', { name: 'Use my location', exact: true }).click()

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Brand } from '../components/Brand'
 import { Button } from '../components/ui/button'
@@ -16,6 +16,34 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [confirmation, setConfirmation] = useState(false)
   const [resent, setResent] = useState(false)
   const registering = mode === 'register'
+
+  useEffect(() => {
+    const callback = new URLSearchParams(window.location.hash.slice(1))
+    if (!callback.has('error')) return
+    setError('Google sign-in was not completed. Please try again or sign in with email.')
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+  }, [])
+
+  async function signInWithGoogle() {
+    if (busy) return
+    setError('')
+    if (!supabase) {
+      setError('Supabase is not configured. Check the client environment variables.')
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/login` },
+      })
+      if (result.error) throw result.error
+      // Supabase redirects to Google; App accepts the returned session.
+    } catch {
+      setError('Could not start Google sign-in. Please try again or sign in with email.')
+      setBusy(false)
+    }
+  }
 
   function connectionFailure(cause: unknown) {
     return cause instanceof Error && (cause.name === 'AuthRetryableFetchError' || /^(failed to fetch|network request failed|load failed|networkerror when attempting to fetch resource\.?|network error)$/i.test(cause.message))
@@ -85,6 +113,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             }}>{resent ? 'Confirmation email sent' : busy ? 'Sending…' : 'Resend confirmation'}</Button>{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}</div>
           ) : (
             <form onSubmit={submit} className="mt-8 space-y-5">
+              <Button type="button" variant="outline" className="h-12 w-full rounded-xl bg-white" disabled={busy} onClick={signInWithGoogle}>Continue with Google</Button>
+              <div className="flex items-center gap-3 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-200" />or continue with email<span className="h-px flex-1 bg-slate-200" /></div>
               {registering && <label className="block text-sm font-semibold text-slate-700">Full name<Input className="mt-2 h-12 bg-white" value={name} onChange={event => setName(event.target.value)} autoComplete="name" required /></label>}
               <label className="block text-sm font-semibold text-slate-700">Email address<Input className="mt-2 h-12 bg-white" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
               <div><label htmlFor="password" className="block text-sm font-semibold text-slate-700">Password</label><PasswordInput value={password} onChange={setPassword} newPassword={registering} /></div>

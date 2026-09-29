@@ -37,7 +37,8 @@ describe('unsaved trip destination and day preview', () => {
   it('rejects a city that no longer matches the provider result', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response)
     await expect(previewTrip(input)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((fetchMock.mock.calls[1][0] as URL).searchParams.get('types')).toBe('region')
   })
 
   it('fails closed when providers disagree about country or timezone is invalid', async () => {

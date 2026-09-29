@@ -1,6 +1,9 @@
 import { fetchProvider } from './provider-request'
 import { resolveDestinationCenter } from './destination-service'
-import { searchDestinationOrigins, verifyNewTripOrigin, OriginError } from './trip-origin-service'
+import { searchDestinationOrigins, searchTripOrigins, verifyNewTripOrigin, OriginError } from './trip-origin-service'
+import { getItinerary } from './itinerary-service'
+import type { SupabaseClient } from '@supabase/supabase-js'
+jest.mock('./itinerary-service')
 jest.mock('./provider-request')
 jest.mock('./destination-service')
 beforeEach(() => {
@@ -25,4 +28,12 @@ it('skips optional origin lookup and reports provider failure without inventing 
   expect(fetchProvider).not.toHaveBeenCalled()
   jest.mocked(fetchProvider).mockRejectedValue(new Error('Offline'))
   await expect(searchDestinationOrigins('Milan', 'Italy', 'Hotel')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+})
+
+it('uses an owned provider-backed stop to disambiguate a saved-trip hotel search', async () => {
+  jest.mocked(getItinerary).mockResolvedValue({ trip: { destination_name: 'Milan', destination_country: 'Italy' }, days: [{ items: [{ place_provider: 'geoapify', place_longitude: 9.19, place_latitude: 45.46 }] }] } as never)
+  const db = {} as SupabaseClient
+  expect((await searchTripOrigins(db, 'owner', 'trip', 'Hotel')).map(choice => choice.id)).toEqual(['hotel'])
+  expect(getItinerary).toHaveBeenCalledWith(db, 'owner', 'trip')
+  expect(resolveDestinationCenter).toHaveBeenCalledWith('Milan', 'Italy', { longitude: 9.19, latitude: 45.46 })
 })

@@ -2,6 +2,12 @@
 
 This is the current defect and release-check list. Stable task IDs remain in [phases.md](phases.md). A passing fixture does not prove every possible user sentence or a hosted deployment.
 
+## P14-T8 verification update — 2026-09-29
+
+Fresh execution boundaries and chat IDs are recorded in [p14-t8-verification.md](references/p14-t8-verification.md). Real signed-in disposable local runs verify automatic exact three-stop review/save/reopen/journey completion/refresh, guided Paris review, explicit-day saved additions and confirmation, correction/repeat/cancel, matched landmark-source follow-ups and hotel return walking. The live provider matrices also assert category counts, typos and requested meal/coffee times. Earlier historical QA findings below are not a claim that these tested fixes remain absent.
+
+The checks exposed and fixed Tokyo administrative-area lookup, obsolete France country codes, duplicate-city failures in manual additions/hotel search, silently omitted coffee times, and conflicting active-journey history instructions. Invalid AI output remains possible: bounded repair/retry and unchanged saved state are required, and a manual alternative remains available. Broader travel/device/map checks are P14-T9; languages and hosted configuration/migrations/backups remain separate tasks. This local verification does not close those release gates or reconstruct missing original transcripts.
+
 ## Fixed and verified today
 
 - **P12-T19, chat order:** Planning answers and ordinary Guide messages now render in send order. A regression failed before the fix, then passed. The help → trip description → day clarification browser sequence passes at 360, 768, and 1440 px.

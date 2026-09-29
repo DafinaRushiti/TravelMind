@@ -68,3 +68,28 @@ it('finds a coastal locality in the requested country and excludes unrelated cou
   await expect(resolveDestinationCenter('Milan','Italy',{longitude:20,latitude:40})).rejects.toMatchObject({code:'NOT_FOUND'})
   jest.restoreAllMocks()
  })
+
+it('resolves an exact provider region when a named destination has only borough city results', async () => {
+  process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+  const feature = (name: string, type: string) => ({ properties: { mapbox_id: name, name, feature_type: type, coordinates: { longitude: 139.69, latitude: 35.69 }, context: { country: { name: 'Japan' } } } })
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: true, json: async () => ({ features: [feature('Nerima', 'place')] }) } as Response).mockResolvedValueOnce({ ok: true, json: async () => ({ features: [feature('Tokyo', 'region'), feature('Other', 'region')] }) } as Response)
+  try {
+    await expect(resolveDestinationCenter('Tokyo', 'Japan')).resolves.toEqual({ longitude: 139.69, latitude: 35.69 })
+    expect((fetchMock.mock.calls[1][0] as URL).searchParams.get('types')).toBe('region')
+  } finally { jest.restoreAllMocks() }
+})
+
+it('keeps normal verified choices if the region fallback fails', async () => {
+  process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+  jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Network unavailable')).mockResolvedValueOnce({ ok: true, json: async () => ({ features: [{ properties: { mapbox_id: 'milan', name: 'Milan', feature_type: 'place', coordinates: { longitude: 9.19, latitude: 45.46 }, context: { country: { name: 'Italy' } } } }] }) } as Response)
+  try { expect((await searchDestinations('Mil')).destinations[0].name).toBe('Milan') } finally { jest.restoreAllMocks() }
+})
+
+it('canonicalizes deprecated country aliases before calling Mapbox', async () => {
+  process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: { mapbox_id: 'paris', name: 'Paris', feature_type: 'place', coordinates: { longitude: 2.35, latitude: 48.86 }, context: { country: { name: 'France' } } } }] }) } as Response)
+  try {
+    await searchDestinations('Paris, France')
+    expect((fetchMock.mock.calls[0][0] as URL).searchParams.get('country')).toBe('fr')
+  } finally { jest.restoreAllMocks() }
+})

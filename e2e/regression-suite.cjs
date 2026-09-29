@@ -11,7 +11,7 @@ const steps = [
     ['client contracts', ['node_modules/jest/bin/jest.js', '--config', 'client/jest.config.cjs', '--runInBand']],
     ['server contracts', ['node_modules/jest/bin/jest.js', '--config', 'server/jest.config.cjs', '--runInBand']],
   ] : []),
-  ...(!contractsOnly ? ['workspace-conversation', 'origin-flow', 'planning-review', 'guide-clarity', 'guided-day-spread', 'language-switch', 'ui-refinement', 'directions-recovery', 'journey-recovery', 'saved-day-mixed-plan'].map(name => [name, [`e2e/${name}.cjs`]]) : []),
+  ...(!contractsOnly ? ['workspace-conversation', 'origin-flow', 'planning-review', 'guide-clarity', 'guided-day-spread', 'language-switch', 'ui-refinement', 'directions-recovery', 'journey-recovery', 'inline-journey', 'saved-day-mixed-plan', 'trip-day-management', 'proposal-recovery'].map(name => [name, [`e2e/${name}.cjs`]]) : []),
   ...(!contractsOnly ? [['saved-day-mixed-preview', ['e2e/saved-day-mixed-plan.cjs', '--preview-only']]] : []),
   ...(!contractsOnly ? [['saved-day-mixed-active', ['e2e/saved-day-mixed-plan.cjs', '--active-journey']]] : []),
 ]

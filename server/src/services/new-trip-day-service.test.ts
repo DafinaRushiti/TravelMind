@@ -68,6 +68,25 @@ it('does not start another model request when preferences are empty', async () =
   finally { mock.mockRestore() }
 })
 
+it('repairs omitted explicit meal and coffee times instead of accepting an incomplete valid mapping', async () => {
+  const choices = [
+    { ...places[0], category: 'catering.restaurant' },
+    { ...places[1], category: 'catering.restaurant' },
+    { ...places[0], id: 'coffee', category: 'catering.cafe' },
+  ]
+  const meal = [{ placeId: 'p1', role: 'breakfast', time: '09:00' }, { placeId: 'p2', role: 'dinner', time: '19:00' }]
+  const response = (requestedTimes: unknown) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ requestedTimes }) } }] }) }) as Response
+  const mock = jest.spyOn(provider, 'fetchAiProvider').mockResolvedValueOnce(response(meal)).mockResolvedValueOnce(response([...meal, { placeId: 'p3', role: 'coffee', time: '15:00' }]))
+  try {
+    const pins = await resolveRequestedVisitTimes('Breakfast at 09:00, coffee at 3 pm and dinner at 19:00', choices)
+    expect(pins.find(pin => pin.placeId === 'coffee')?.startTime).toBe('15:00')
+    expect(pins).toHaveLength(3)
+    expect(mock).toHaveBeenCalledTimes(2)
+    mock.mockResolvedValue(response(meal))
+    await expect(resolveRequestedVisitTimes('Coffee at 3 pm', choices)).rejects.toMatchObject({ code: 'INVALID_OUTPUT' })
+  } finally { mock.mockRestore() }
+})
+
 it('accepts an untimed model sight alongside explicit meal times without reserving a made-up sight time', async () => {
   const choices = [{ ...places[0], category: 'catering.restaurant' }, places[1], { ...places[0], id: 'dinner', category: 'catering.restaurant' }]
   const mock = jest.spyOn(provider, 'fetchAiProvider').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ requestedTimes: [{ placeId: 'p1', role: 'breakfast', time: '08:30' }, { placeId: 'p2', role: 'visit', time: '' }, { placeId: 'p3', role: 'dinner', time: '18:00' }] }) } }] }) } as Response)
@@ -114,6 +133,25 @@ it('validates AI interpretation for a less explicit budget', async () => {
     providerCall.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: '{"availableMinutes":-1}' } }] }) } as Response)
     await expect(interpretJourneyTimeBudget('The remaining time is invalid')).rejects.toThrow('INVALID_OUTPUT')
   } finally { providerCall.mockRestore() }
+})
+
+it('rejects recreated history sharing an unfinished ID and repairs to one remaining visit', async () => {
+  const oldKey = process.env.OPENROUTER_API_KEY, oldModel = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_API_KEY = 'test-key'; process.env.OPENROUTER_MODEL = 'test-model'
+  const reply = (items: unknown) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ items }) } }] }) }) as Response
+  const request = jest.spyOn(provider, 'fetchAiProvider')
+    .mockResolvedValueOnce(reply([{ placeId: 'p1', startTime: '09:00', durationMinutes: 60 }, { placeId: 'p1', startTime: '16:10', durationMinutes: 20 }]))
+    .mockResolvedValueOnce(reply([{ placeId: 'p1', startTime: '16:10', durationMinutes: 20 }]))
+  try {
+    const result = await generateNewTripDay('2030-05-01', 'Milan', '', [places[0]], undefined, undefined, { request: 'I am tired. Shorten this visit to 20 minutes. Keep my visited stop unchanged.', items: [{ placeId: places[0].id, startTime: '09:00', durationMinutes: 60 }], journey: { localTime: '16:00', currentPlaceId: places[0].id, completedPlaceIds: [], remainingMinutes: null } })
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({ placeId: places[0].id, startTime: '16:10', durationMinutes: 20 })
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    request.mockRestore()
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = oldKey
+    if (oldModel === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = oldModel
+  }
 })
 
 it('repairs a remaining-time plan while keeping completed history outside the budget', async () => {

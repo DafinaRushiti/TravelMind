@@ -5,10 +5,49 @@ import { AuthPage } from './AuthPage'
 const signInWithPassword = jest.fn()
 const signUp = jest.fn()
 const resend = jest.fn()
-jest.mock('../lib/supabase', () => ({ supabase: { auth: { resend: (...args: unknown[]) => resend(...args), signInWithPassword: (...args: unknown[]) => signInWithPassword(...args), signUp: (...args: unknown[]) => signUp(...args) } } }))
+const signInWithOAuth = jest.fn()
+jest.mock('../lib/supabase', () => ({ supabase: { auth: { signInWithOAuth: (...args: unknown[]) => signInWithOAuth(...args), resend: (...args: unknown[]) => resend(...args), signInWithPassword: (...args: unknown[]) => signInWithPassword(...args), signUp: (...args: unknown[]) => signUp(...args) } } }))
 
 describe('authentication forms', () => {
-  beforeEach(() => { signInWithPassword.mockReset(); signUp.mockReset() })
+  beforeEach(() => { signInWithPassword.mockReset(); signUp.mockReset(); signInWithOAuth.mockReset(); resend.mockReset() })
+
+  it.each(['login', 'register'] as const)('starts Google OAuth from %s without requiring email fields', async mode => {
+    signInWithOAuth.mockResolvedValue({ error: null })
+    render(<MemoryRouter><AuthPage mode={mode} /></MemoryRouter>)
+    const google = screen.getByRole('button', { name: 'Continue with Google' })
+    expect(google).toHaveAttribute('type', 'button')
+    fireEvent.click(google)
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: `${window.location.origin}/login` } }))
+    expect(google).toBeDisabled()
+    fireEvent.click(google)
+    expect(signInWithOAuth).toHaveBeenCalledTimes(1)
+    expect(signInWithPassword).not.toHaveBeenCalled()
+    expect(signUp).not.toHaveBeenCalled()
+  })
+
+  it.each(['returned', 'thrown'])('allows retry after a %s OAuth error without clearing email', async failure => {
+    if (failure === 'returned') signInWithOAuth.mockResolvedValue({ error: new Error('Provider disabled') })
+    else signInWithOAuth.mockRejectedValue(new Error('Failed to fetch'))
+    render(<MemoryRouter><AuthPage mode="login" /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'traveler@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not start Google sign-in')
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expect(screen.getByLabelText('Email address')).toHaveValue('traveler@example.com')
+  })
+
+  it('shows a cancelled callback without exposing provider details', () => {
+    const previous = window.location.pathname + window.location.search + window.location.hash
+    window.history.replaceState(null, '', '/login#error=access_denied&error_description=private-detail')
+    try {
+      render(<MemoryRouter><AuthPage mode="login" /></MemoryRouter>)
+      expect(screen.getByRole('alert')).toHaveTextContent('Google sign-in was not completed')
+      expect(screen.getByRole('alert')).not.toHaveTextContent('private-detail')
+      expect(window.location.hash).toBe('')
+      expect(signInWithOAuth).not.toHaveBeenCalled()
+    } finally { window.history.replaceState(null, '', previous) }
+  })
 
   it('submits credentials and shows authentication errors', async () => {
     signInWithPassword.mockResolvedValue({ error: new Error('Invalid login credentials') })

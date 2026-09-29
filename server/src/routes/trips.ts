@@ -2,7 +2,7 @@ import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
-import { createTrip, createTripWithDays, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
+import { reviewTripDay, addReviewedTripDay, createTrip, createTripWithDays, deleteTrip, getTrip, listTrips, TripServiceError, updateTrip } from '../services/trip-service'
 import { DestinationProviderError } from '../services/destination-service'
 import { previewDates, previewTrip } from '../services/trip-preview-service'
 import { getPexelsDestinationImage } from '../services/pexels-place-image-service'
@@ -117,4 +117,20 @@ tripsRouter.delete('/:id', async (request, response) => {
   if (!tripId.success || !parsed.success) return sendError(response, 400, 'INVALID_TRIP', 'Trip ID and revision are required.')
   const { db } = response.locals.auth as AuthContext
   try { await deleteTrip(db, tripId.data, parsed.data.expected_revision); response.status(204).send() } catch (cause) { tripError(response, cause) }
+})
+
+
+tripsRouter.post('/:id/day-review', async (request, response) => {
+  const tripId = id.safeParse(request.params.id)
+  const body = z.object({ date }).strict().safeParse(request.body)
+  if (!tripId.success || !body.success) return sendError(response, 400, 'INVALID_DAY', 'Choose a valid date.')
+  const { db, userId } = response.locals.auth as AuthContext
+  try { response.json({ review: await reviewTripDay(db, userId, tripId.data, body.data.date) }) } catch (cause) { tripError(response, cause) }
+})
+tripsRouter.post('/:id/reviewed-days', async (request, response) => {
+  const tripId = id.safeParse(request.params.id)
+  const body = z.object({ date, expected_revision: z.number().int().nonnegative(), extend: z.boolean() }).strict().safeParse(request.body)
+  if (!tripId.success || !body.success) return sendError(response, 400, 'INVALID_DAY', 'Review a valid day before confirming.')
+  const { db } = response.locals.auth as AuthContext
+  try { response.status(201).json(await addReviewedTripDay(db, tripId.data, body.data.expected_revision, body.data.date, body.data.extend)) } catch (cause) { tripError(response, cause) }
 })

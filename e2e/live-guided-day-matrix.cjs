@@ -17,11 +17,12 @@ const { fitWalkingBetweenVisits, reviewWalkingSchedule } = require('../server/di
 const cases = [
   { city: 'Paris', country: 'France', category: 'sights', pace: 'balanced', preferences: 'Three central sights with time to look around.' },
   { city: 'Pristina', country: 'Kosovo', category: 'cafes', pace: 'relaxed', preferences: 'Three verified cafes with an unhurried afternoon.' },
-  { city: 'Berlin', country: 'Germany', category: 'parks', pace: 'active', preferences: 'Three parks for an active walking day.' },
+  { city: 'Berlin', country: 'Germany', location: { longitude: 13.395131, latitude: 52.517389 }, category: 'parks', pace: 'active', preferences: 'Three parks for an active walking day.' },
 ]
 
 async function runCase(scenario) {
-  const center = await resolveDestinationCenter(scenario.city, scenario.country)
+  // Berlin has two exact-name provider results; use the explicitly selected city coordinates.
+  const center = await resolveDestinationCenter(scenario.city, scenario.country, scenario.location)
   const choices = (await searchPlaces(center.longitude, center.latitude, scenario.category)).places.slice(0, 3)
   assert.equal(choices.length, 3, `${scenario.city}: expected three real ${scenario.category}`)
   const places = await Promise.all(choices.map(place => getPlaceDetails(place.id)))

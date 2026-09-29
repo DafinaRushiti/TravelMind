@@ -90,6 +90,18 @@ For the current Supabase Free project, plan a regular encrypted off-site logical
 ## Authentication callbacks for the refined UI
 Supabase Auth URL Configuration must allow each deployed frontend origin with /login (signup/resend confirmation) and /reset-password (password recovery). Include http://localhost:5173/login and http://localhost:5173/reset-password for local development. Set the production Site URL to the actual frontend origin. Verify a real signup/resend and reset email after configuring the allowlist/SMTP; fixture and unit tests do not confirm email delivery. The browser handles PASSWORD_RECOVERY by opening /reset-password and requires a session before updateUser.
 
+### Google sign-in
+
+Login and registration offer **Continue with Google** through Supabase `signInWithOAuth`. The browser returns to its own origin's `/login`; the existing session listener opens the signed-in dashboard. Email/password authentication remains available. This client implementation does not enable the provider automatically.
+
+1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Use only the basic identity scopes (openid, email, profile). Add the actual frontend origin and `http://localhost:5173` to authorized JavaScript origins.
+2. Add the callback shown by Supabase's Google provider settings to Google's authorized redirect URIs. For the currently linked development project it is `https://wrwnrvmvimmtpcryfrqt.supabase.co/auth/v1/callback`. A local Supabase instance uses its own callback, normally `http://127.0.0.1:54321/auth/v1/callback`; hosted and local Auth are separate configurations.
+3. In Supabase Dashboard → Authentication → Providers → Google, enable the provider and enter the Google client ID and secret. Keep the secret in provider configuration; never add it to browser environment variables or Git. For local Supabase, configure `[auth.external.google]` with `enabled = true`, the client ID, and `secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET)"` before restarting local services.
+4. Allow each frontend `/login` URL under Supabase Authentication → URL Configuration and set the production Site URL. For local Vite, allow `http://localhost:5173/login`.
+5. Verify a real Google login, dashboard access, an owner-scoped saved trip, refresh, and sign-out on the target environment. Provider setup and this live verification remain pending; mocked tests only verify the client request, error handling, and callback cancellation.
+
+See [Supabase Google provider setup](https://supabase.com/docs/guides/auth/social-login/auth-google) and [the OAuth browser API](https://supabase.com/docs/reference/javascript/auth-signinwithoauth).
+
 ## Journey adaptation, optional origins, and photo cache rollout
 
 The additive migrations `20260927120000_pexels_photo_cache.sql`, `20260927121000_trip_origins.sql`, `20260927122000_journey_adaptation_guard.sql`, and `20260927123000_fix_journey_adaptation_match.sql` passed local application and focused RLS/progress tests. All four were applied to linked hosted development Supabase on 2026-09-27; a follow-up dry run reported no pending migrations. Deploy the matching API before testing the new flows in the hosted app. The shared Pexels metadata cache also needs `SUPABASE_SERVICE_ROLE_KEY` in the **server runtime only**; never put it in a `VITE_` variable or Git. Without it, attributed images still use the existing per-instance memory cache. Verify an owned origin, a journey-only revision, and photo-cache hits across API instances before marking those phase tasks complete.

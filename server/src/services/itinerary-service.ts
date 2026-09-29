@@ -104,7 +104,9 @@ export async function addPlaceToDay(db: SupabaseClient, userId: string, dayId: s
   if (!day) throw new TripServiceError('NOT_FOUND')
   const trip = await getTrip(db, userId, day.trip_id)
   const details = await getPlaceDetails(placeId)
-  const center = await resolveDestinationCenter(trip.destination_name, trip.destination_country)
+  const center = await resolveDestinationCenter(trip.destination_name, trip.destination_country, {
+    longitude: details.longitude, latitude: details.latitude,
+  })
   if (!nearDestination(details, center)) throw new TripPlaceError('OUTSIDE_DESTINATION')
   const { data, error } = await db.rpc('add_place_trip_item', {
     p_day_id: dayId, p_expected_revision: revision,

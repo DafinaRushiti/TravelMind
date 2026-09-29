@@ -7,7 +7,9 @@ const path = require('node:path')
 const { chromium } = require('playwright')
 const base = process.env.TRAVELMIND_BROWSER_URL || 'http://localhost:5173'
 assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname), 'Local app only')
-const artifact = path.join(__dirname, '.artifacts/live-account-browser-report.json')
+const reportName = process.env.TM_LIVE_REPORT_NAME || 'live-account-browser-report.json'
+assert.equal(path.basename(reportName), reportName, 'Report name must stay inside artifacts')
+const artifact = path.join(__dirname, '.artifacts', reportName)
 const report = { realAuth: true, realAi: true, realPlaces: true, createdAt: new Date().toISOString(), checks: [], pageErrors: [] }
 const qaTitle = `QA Browser ${Date.now()}`
 
@@ -99,23 +101,19 @@ async function run() {
         qaTripId = (await saved.json()).proposal.trip_id
         assert(qaTripId)
         await page.goto(base + '/trips/' + qaTripId)
-        await page.getByRole('button', { name: 'Guide', exact: true }).click()
         await page.getByRole('button', { name: 'Start Journey', exact: true }).click()
         await page.getByRole('button', { name: "I'm here · Confirm arrival", exact: true }).click()
         await page.getByRole('button', { name: 'Mark visited', exact: true }).click()
-        await page.getByText('1/3 complete', { exact: true }).waitFor()
+        await page.getByText(/1 of 3 complete/).waitFor()
         await page.reload()
-        await page.getByText('1/3 complete', { exact: true }).waitFor()
+        await page.getByText(/1 of 3 complete/).waitFor()
         for (let i = 0; i < 2; i++) {
-          await page.getByRole('button', { name: 'Next stop', exact: true }).click()
-          await page.getByText('Stop options', { exact: true }).click()
           await page.getByRole('button', { name: 'Skip stop', exact: true }).click()
-          await page.getByText(`${i + 2}/3 complete`, { exact: true }).waitFor()
+          await page.getByText(new RegExp(`${i + 2} of 3 complete`)).waitFor()
         }
-        await page.getByRole('button', { name: 'Next stop', exact: true }).click()
-        await page.getByText('Day complete', { exact: true }).waitFor()
+        await page.getByText(/3 of 3 complete.*Day complete/).waitFor()
         await page.reload()
-        await page.getByText('Day complete', { exact: true }).waitFor()
+        await page.getByText(/3 of 3 complete.*Day complete/).waitFor()
         report.savedJourney = { saved: true, refreshPreserved: true, completed: true }
       } finally { report.automaticAlerts = await page.getByRole('alert').allTextContents(); await page.context().close() }
     })

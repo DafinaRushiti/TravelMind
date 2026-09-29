@@ -1,15 +1,16 @@
-export type ProposalKind = 'new-trip' | 'itinerary' | 'day-revision'
+export type ProposalKind = 'new-trip' | 'itinerary' | 'day-revision' | 'saved-plan'
 type StoredProposal = { id: string; kind: ProposalKind; tripId?: string; dayId?: string }
 const prefix = 'travelmind-proposal:'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function rememberProposal(userId: string, proposal: StoredProposal) {
   if (!uuid.test(proposal.id)) return
-  try { sessionStorage.setItem(`${prefix}${userId}:${proposal.kind}`, JSON.stringify(proposal)) } catch { /* Storage may be disabled. */ }
+  try { sessionStorage.setItem(`${prefix}${userId}:${proposal.kind}`, JSON.stringify(proposal)); window.dispatchEvent(new Event('travelmind-proposal-change')) } catch { /* Storage may be disabled. */ }
 }
 
-export function forgetProposal(userId: string, kind: ProposalKind) {
-  try { sessionStorage.removeItem(`${prefix}${userId}:${kind}`) } catch { /* Storage may be disabled. */ }
+export function forgetProposal(userId: string, kind: ProposalKind, id?: string) {
+  if (id && storedProposal(userId, kind)?.id !== id) return
+  try { sessionStorage.removeItem(`${prefix}${userId}:${kind}`); window.dispatchEvent(new Event('travelmind-proposal-change')) } catch { /* Storage may be disabled. */ }
 }
 
 export function storedProposal(userId: string, kind: ProposalKind): StoredProposal | null {

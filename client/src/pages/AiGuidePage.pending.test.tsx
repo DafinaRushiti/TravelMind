@@ -3,14 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router-dom'
 import { AiGuidePage } from './AiGuidePage'
+import { storedProposal } from '../services/proposal-recovery'
 
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
 jest.mock('../components/MapboxMap', () => ({ MapboxMap: () => null }))
 const session = { access_token: 'test', user: { id: 'pending-user' } } as unknown as Session
 const original = 'i want to add a new place for day 1'
 function response(value: unknown, status = 200) { return { ok: status < 400, status, json: async () => value } as Response }
-function proposal() { return response({ proposal: { id: 'review', trip_id: 'trip', expires_at: '2099-01-01', days: [] } }) }
-function setup(deferred = false, failOnce = false, deferredSave = false, uncertainSave = false, expired = false, pendingStatus = false) {
+function proposal(id = 'review') { return response({ proposal: { id, trip_id: 'trip', expires_at: '2099-01-01', days: [] } }) }
+function setup(deferred = false, failOnce = false, deferredSave = false, uncertainSave = false, expired = false, pendingStatus = false, recoverable = false) {
   let failedApply = false
   const requests: { day_ids: string[]; preferences: string; trip_id: string }[] = []
   let complete: ((value: Response) => void) | undefined
@@ -18,6 +19,8 @@ function setup(deferred = false, failOnce = false, deferredSave = false, uncerta
   const trip = { id: 'trip', title: 'Milan', destination_name: 'Milan', start_date: '2030-05-01', end_date: '2030-05-03' }
   const fetchMock = jest.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
     const url = String(input)
+    if (url.endsWith('/day-review')) return response({ review: { trip_id: 'trip', expected_revision: 7, date: '2030-05-04', old_end_date: '2030-05-03', end_date: '2030-05-04', extend: true } })
+    if (url.endsWith('/reviewed-days')) return response({ day: { id: 'new-day' } })
     if (url.endsWith('/apply')) {
       if (deferredSave) return new Promise<Response>(resolve => { save = resolve })
       if (uncertainSave && !failedApply) { failedApply = true; return response({ error: { message: 'Connection lost.' } }, 502) }
@@ -29,7 +32,7 @@ function setup(deferred = false, failOnce = false, deferredSave = false, uncerta
       if (requests.length === 1) return response({ error: { code: 'SAVED_DAY_CLARIFICATION', message: 'Would you like a cafe or a sight?' } }, 422)
       if (failOnce && requests.length === 2) return response({ error: { code: 'AI_UNAVAILABLE', message: 'Provider unavailable.' } }, 502)
       if (deferred) return new Promise<Response>(resolve => { complete = resolve })
-      return expired ? response({ proposal: { id: 'review', trip_id: 'trip', expires_at: '2000-01-01', days: [] } }) : proposal()
+      return expired ? response({ proposal: { id: 'review', trip_id: 'trip', expires_at: '2000-01-01', days: [] } }) : proposal(recoverable ? '00000000-0000-4000-8000-000000000001' : 'review')
     }
     if (url.includes('/api/ai/chat')) return response({ reply: 'Milan is in Italy.' })
     if (url.includes('/api/ai/day-revision/proposals')) return response({ proposal: { id: 'revision', trip_id: 'trip', day_id: 'day-1', status: 'pending', expires_at: '2099-01-01', items: [] } })
@@ -50,6 +53,35 @@ async function clarify() {
   send(original)
   await screen.findByText('Would you like a cafe or a sight?', {}, { timeout: 5000 })
 }
+
+it('reviews a trip extension without writing and cancels it explicitly', async () => {
+  const { fetchMock } = setup()
+  await screen.findByRole('option', { name: /Day 3/ })
+  send('extend the trip by one day')
+  expect(screen.getByLabelText('New day date')).toHaveValue('2030-05-04')
+  fireEvent.click(screen.getByRole('button', { name: 'Review day' }))
+  await screen.findByRole('button', { name: 'Confirm day change' })
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/reviewed-days'))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel day change' }))
+  await screen.findByText('I cancelled the day change. Your trip is unchanged.')
+})
+
+it('plans the explicitly requested empty day and retains count/category instructions', async () => {
+  const { requests } = setup()
+  await screen.findByRole('option', { name: /Day 3/ })
+  send('plan day 1 with 2 sights and a cafe')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ day_ids: ['day-1'], preferences: 'plan day 1 with 2 sights and a cafe' })
+})
+
+it('switches to an existing day without planning or creating anything', async () => {
+  const { requests, fetchMock } = setup()
+  await screen.findByRole('option', { name: /Day 3/ })
+  send('switch to day 1')
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-1'))
+  expect(requests).toHaveLength(0)
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+})
 
 it('retains Day 1, corrects it to Day 2 and completes with a short category answer', async () => {
   const { requests } = setup()
@@ -125,13 +157,27 @@ it('routes a revision to explicit Day 1 while Day 3 remains selected', async () 
   expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/apply'))).toBe(false)
 })
 
-it.each(['Move coffee to 16:00 and replace the museum', 'Add a sight to day 9'])('explains unsupported or invalid actions without provider calls: %s', async text => {
+it.each(['Move coffee to 16:00 and replace the museum', 'can we replace the starbucks with another local coffeshop instead', 'Add a sight to day 9'])('explains unsupported or invalid actions without provider calls: %s', async text => {
   const { fetchMock, requests } = setup()
   await screen.findByRole('option', { name: /Day 3/ })
   send(text)
   await screen.findByText(/combination as one change|That date or day is not in this trip/)
   expect(requests).toHaveLength(0)
   expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/ai/'))).toBe(false)
+})
+
+it('CHAT-11 retains the reported one-more-spot request through the short cafe answer without saving', async () => {
+  const { requests, fetchMock } = setup()
+  await screen.findByRole('option', { name: /Day 3/ })
+  send('add 1 more spot in day 1 in amsterdam')
+  await screen.findByText('Would you like a cafe or a sight?')
+  send('cafe')
+  await screen.findByRole('button', { name: 'Confirm and save these stops' })
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toMatchObject({ trip_id: 'trip', day_ids: ['day-1'] })
+  expect(requests[1].preferences).toContain('add 1 more spot in day 1 in amsterdam')
+  expect(requests[1].preferences).toContain('cafe')
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/apply'))).toBe(false)
 })
 
 it('does not explain a stop from the wrong selected day', async () => {
@@ -231,4 +277,16 @@ it('retries the same exact pending proposal only after checking uncertain save s
   expect(applies).toHaveLength(2)
   expect(applies[0][0]).toEqual(applies[1][0])
   expect(requests).toHaveLength(2)
+})
+
+it('retains prepared saved additions for refresh without a duplicate reminder, and clears explicit discard', async () => {
+  sessionStorage.clear()
+  setup(false, false, false, false, false, false, true)
+  await clarify()
+  send('sight')
+  await screen.findByRole('heading', { name: 'Review proposed additions' })
+  expect(storedProposal(session.user.id, 'saved-plan')).toMatchObject({ id: '00000000-0000-4000-8000-000000000001', tripId: 'trip' })
+  expect(screen.queryByRole('region', { name: 'Recover confirmation' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard proposal' }))
+  expect(storedProposal(session.user.id, 'saved-plan')).toBeNull()
 })

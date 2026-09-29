@@ -25,6 +25,8 @@ Recorded historical results in phases.md are dated evidence, not fresh runs. Eac
 | CHAT-08 | Historical saved active-day additions/infeasible planning reports (Milan Days 1/2). | Preserve saved order, existing times, progress and requested role; prepare feasible additions or explain the actual conflict. | live-active-untimed-addition-browser (preview only), active mixed fixtures and backend fallback contracts. Exact original transcript remains historical. |
 | CHAT-09 | Available UI request: Explain this place should open Guide and retain the selected place for follow-ups. | Selected place context, sourced answer/fallback, no arrival/progress mutation just from asking. | inline-journey browser fixtures, JourneyGuide/client and journey/backend contracts. Factual source accuracy and original full chat text require separate live/manual evidence. |
 | CHAT-10 | Available recovery screenshots: Check new trip status opens a very long earlier-confirmation list. | Compact review without losing exact changes, expiry or already-saved status; Dismiss affects only the local reminder. | Existing ProposalRecovery contracts test safety; compact presentation is outstanding P14-T7, not a passing UI regression. |
+| CHAT-11 | Available screenshot: `add 1 more spot in day 1 in amsterdam` -> `cafe` -> review/save messages. | Retain one new cafe and Day 1, show review before saving, retain existing visits. | Exact text now has a pending Guide component regression for retained request/day and zero apply calls before confirmation. Real local one-cafe corrected-day semantics and exact confirmed one-sight preservation are separate T8 checks; no exact live Amsterdam replay is claimed. |
+| CHAT-12 | Available screenshot: `can we replace the starbucks with another local coffeshop instead`. | Explain the unsupported combined replacement, give the manual Plan alternative and make no partial mutation. | Exact text now passes the unsupported-action Guide regression with zero AI calls/writes. One-action replacement is not implemented or claimed. |
 
 ## Follow-up acceptance cases (not claimed passing)
 
@@ -36,6 +38,10 @@ Recorded historical results in phases.md are dated evidence, not fresh runs. Eac
 - CHAT-DAY-EXTEND: distinguish planning an existing day from extending dates/creating a day; pending P14-T6.
 
 For every live run, inspect verified IDs/categories, proposal day/count/time, retained visits, and write status. One prepared proposal does not prove category understanding. Add cases for other historical screenshots when their exact conversation is recovered; this inventory is deliberately incomplete about unavailable transcripts.
+
+## P14-T8 evidence update - 2026-09-29
+
+See [feature verification and execution boundaries](p14-t8-verification.md) for fresh real-AI, real-local-database and responsive fixture results. Earlier rows remain the historical T1 inventory: CHAT-10 compact recovery and CHAT-DAY-EXTEND were subsequently completed in T7/T6 with focused contracts and responsive fixtures. CHAT-01 now has a real signed-in local replay asserting one verified sight for explicit Day 1 while Day 3 is selected, exact confirmation, retained fixed visit fields and persisted reload. Correction/repeat/cancellation have live local evidence; unrelated questions, asynchronous races and provider failures retain controlled dependency coverage. CHAT-09 has real matched landmark-source follow-ups plus fixture Plan-to-Guide context tests. Unavailable original transcripts remain unclaimed.
 
 
 ## P14-T2 local verification - 2026-09-29

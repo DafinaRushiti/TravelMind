@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { resolveDestinationCenter } from './destination-service'
+import { resolveDestinationCenter, type DestinationCenter } from './destination-service'
+import { getItinerary } from './itinerary-service'
 import { fetchProvider } from './provider-request'
 import { nearDestination } from './new-trip-day-service'
 import { getTrip, checkError } from './trip-service'
@@ -13,14 +14,16 @@ export const originSchema = z.object({ trip_id: z.string().uuid(), name: z.strin
 export class OriginError extends Error { constructor(public readonly code: 'UNAVAILABLE' | 'NOT_FOUND' | 'NOT_CONFIGURED') { super(code) } }
 
 export async function searchTripOrigins(db: SupabaseClient, userId: string, tripId: string, query: string) {
-  const trip = await getTrip(db, userId, tripId)
-  return searchDestinationOrigins(trip.destination_name, trip.destination_country, query)
+  const itinerary = await getItinerary(db, userId, tripId)
+  const stop = itinerary.days.flatMap(day => day.items).find(item => item.place_provider === 'geoapify' && item.place_longitude !== null && item.place_latitude !== null)
+  const knownLocation = stop ? { longitude: stop.place_longitude!, latitude: stop.place_latitude! } : undefined
+  return searchDestinationOrigins(itinerary.trip.destination_name, itinerary.trip.destination_country, query, knownLocation)
 }
 
-export async function searchDestinationOrigins(destinationName: string, destinationCountry: string | null, query: string) {
+export async function searchDestinationOrigins(destinationName: string, destinationCountry: string | null, query: string, knownLocation?: DestinationCenter) {
   const key = process.env.GEOAPIFY_API_KEY
   if (!key) throw new OriginError('NOT_CONFIGURED')
-  const center = await resolveDestinationCenter(destinationName, destinationCountry)
+  const center = await resolveDestinationCenter(destinationName, destinationCountry, knownLocation)
   const url = new URL('https://api.geoapify.com/v1/geocode/search')
   url.searchParams.set('text', `${query}, ${destinationName}${destinationCountry ? `, ${destinationCountry}` : ''}`)
   url.searchParams.set('format', 'json')

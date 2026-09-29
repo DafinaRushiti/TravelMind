@@ -85,3 +85,18 @@ export async function deleteTrip(db: SupabaseClient, id: string, expectedRevisio
   checkError(error)
   if (data !== true) throw new TripServiceError('UNAVAILABLE')
 }
+
+
+export async function reviewTripDay(db: SupabaseClient, userId: string, tripId: string, date: string) {
+  const trip = await getTrip(db, userId, tripId)
+  if (date < trip.start_date || (Date.parse(date) - Date.parse(trip.start_date)) / 86400000 >= 366) throw new TripServiceError('INVALID_TRIP')
+  const { data: existing, error } = await db.from('trip_days').select('id').eq('trip_id', tripId).eq('date', date).maybeSingle()
+  checkError(error)
+  if (existing) throw new TripServiceError('CONFLICT')
+  return { trip_id: trip.id, expected_revision: trip.revision, date, old_end_date: trip.end_date, end_date: date > trip.end_date ? date : trip.end_date, extend: date > trip.end_date }
+}
+export async function addReviewedTripDay(db: SupabaseClient, tripId: string, revision: number, date: string, extend: boolean) {
+  const { data, error } = await db.rpc('add_reviewed_trip_day', { p_trip_id: tripId, p_expected_revision: revision, p_date: date, p_extend: extend })
+  checkError(error)
+  return z.object({ trip: tripSchema, day: z.object({ id: z.string().uuid(), date: z.string(), day_number: z.number().int() }) }).parse(data)
+}
