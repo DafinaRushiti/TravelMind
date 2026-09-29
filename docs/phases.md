@@ -4,7 +4,7 @@
 
 ## Current progress snapshot - 2026-09-28
 
-Phases 0-10 are checked complete. Phases 11 and 12 remain open. The chronological notes below include earlier failing tests and pending migrations; use this snapshot and the latest entry for each task when reading current status. A checked task means its defined scope was implemented and verified, not that every possible user sentence or production environment was tested.
+Phases 0-10 are checked complete. Phases 11, 12, and 13 remain open. The chronological notes below include earlier failing tests and pending migrations; use this snapshot and the latest entry for each task when reading current status. A checked task means its defined scope was implemented and verified, not that every possible user sentence or production environment was tested.
 
 | Area | Current status | Tracking |
 | --- | --- | --- |
@@ -309,11 +309,11 @@ P11-T8 / P12-T16 verification follow-up: Added npm run test:regression with comp
 
 P12-T19 test-first expansion: Added saved-day-mixed-cases.cjs and saved-day-mixed-plan.cjs with 14 conversation scenarios / 18 browser cases covering phrasing, count changes, coffee/dinner times, day context, existing fixed-stop context, approval follow-ups, discard and provider retry. All 18 currently fail as expected; no browser exceptions. The normal regression runner includes this red group until implementation. Added 18 service boundary checks for validated selections and walking feasibility; both focused service suites pass (33 tests total). No application implementation changed in this step. See e2e/coverage.md for fixture limitations and later-stage assertions blocked by the missing proposal.
 
-P12-T19 saved-day mixed-request preview: implemented a read-only verified additions preview for requests such as one café, two sights, breakfast and dinner. Geoapify discovery/detail/category/destination checks, explicit times, retained existing time blocks, hotel-inclusive Mapbox walking feasibility and usage reservations are enforced. Seven backend checks and 16 mocked browser preview scenarios passed at phone/tablet/desktop widths. Both builds passed. P12-T19 remains open: persisted exact confirmation and conversational follow-ups such as “sure, do it” are not implemented for these new previews; the full saved-day mixed-plan regression stays intentionally failing for those later stages. Live-provider verification is still required.
+P12-T19 saved-day mixed-request preview: implemented a read-only verified additions preview for requests such as one cafï¿½, two sights, breakfast and dinner. Geoapify discovery/detail/category/destination checks, explicit times, retained existing time blocks, hotel-inclusive Mapbox walking feasibility and usage reservations are enforced. Seven backend checks and 16 mocked browser preview scenarios passed at phone/tablet/desktop widths. Both builds passed. P12-T19 remains open: persisted exact confirmation and conversational follow-ups such as ï¿½sure, do itï¿½ are not implemented for these new previews; the full saved-day mixed-plan regression stays intentionally failing for those later stages. Live-provider verification is still required.
 
-P12-T19 date/clarification follow-up (2026-09-27): reproduced the Tirana “30 October to 01 November this year” failure with real OpenRouter calls before fixing backend removal of a stated end date. Added explicit range handling for month-first/day-first, this year, next year and cross-year ranges. Walking is requested after dates are complete; conversation history no longer labels a displayed date question as a walking answer. “What do you mean / I told you” explains the known dates and optional walking preference without replacing the brief. All five real-AI conversation cases and three live-AI browser widths pass. Browser auth/destination remain fixtures. Full Jest: 113 client + 222 server tests; both builds pass. P12-T19 remains open for mixed-day persisted confirmation and remaining conversation/recovery work.
+P12-T19 date/clarification follow-up (2026-09-27): reproduced the Tirana ï¿½30 October to 01 November this yearï¿½ failure with real OpenRouter calls before fixing backend removal of a stated end date. Added explicit range handling for month-first/day-first, this year, next year and cross-year ranges. Walking is requested after dates are complete; conversation history no longer labels a displayed date question as a walking answer. ï¿½What do you mean / I told youï¿½ explains the known dates and optional walking preference without replacing the brief. All five real-AI conversation cases and three live-AI browser widths pass. Browser auth/destination remain fixtures. Full Jest: 113 client + 222 server tests; both builds pass. P12-T19 remains open for mixed-day persisted confirmation and remaining conversation/recovery work.
 
-P12-T19 follow-up: saved-trip mixed-category planning now prepares a multi-day exact review, retains existing stops, schedules untimed visits, supports explicit confirmation and chat references (“yes, add them”), and saves atomically through a new RLS-protected proposal migration. Local real-token two-day database test, 18 mocked browser cases, live Pristina provider schedule with three untimed existing stops, real Tokyo selection recovery, and guided 14-place browser checks at 360/768/1440 passed. Automatic approval review rejected applying the new schema migration to the linked hosted development database because hosted deployment was not explicitly authorized. Migration is applied locally; P12-T19 and hosted release checks remain open until hosted deployment and signed-in app smoke verification.
+P12-T19 follow-up: saved-trip mixed-category planning now prepares a multi-day exact review, retains existing stops, schedules untimed visits, supports explicit confirmation and chat references (ï¿½yes, add themï¿½), and saves atomically through a new RLS-protected proposal migration. Local real-token two-day database test, 18 mocked browser cases, live Pristina provider schedule with three untimed existing stops, real Tokyo selection recovery, and guided 14-place browser checks at 360/768/1440 passed. Automatic approval review rejected applying the new schema migration to the linked hosted development database because hosted deployment was not explicitly authorized. Migration is applied locally; P12-T19 and hosted release checks remain open until hosted deployment and signed-in app smoke verification.
 
 
 P12-T19 hosted migration update (2026-09-28): user authorized safe migration deployment. 20260927220000_saved_plan_proposals.sql applied to linked development Supabase, and the follow-up dry run reports no pending migrations. P12-T19 remains open for signed-in hosted application smoke verification.
@@ -374,3 +374,103 @@ QA-UX-01 workspace picker follow-up: styled supported Chromium trip/day popup me
 QA-UX-01 photo follow-up: removed caption overlays from shared place/trip images. Photo credits and inspiration captions now live in a collapsed disclosure below the photo, preserving attribution without obscuring images. Responsive Edge checks pass at 360/768/1440 px.
 
 - [x] QA-UX-01 active-trip entry action: active trips offer Start journey for a planned day without progress or Continue journey for a saved current stop, even when the date is not today. Finished days open Review day; empty active plans offer Edit plan. Loading progress cannot start a journey. Edit plan is available separately in trip options. Five new regressions reproduced three failures before the fix; all 11 focused trip/dashboard tests and the client build pass.
+
+
+## Phase 13 - Visual Plan and contextual Guide
+
+Approved 2026-09-28; see [design reference](references/journey-plan-reference.md). Implement one increment at a time, preserving manual editing, AI planning, confirmation, fixed plans, and progress. Phase remains open until all required tasks pass verification.
+
+### Increment 1 - Journey entry
+- [x] P13-T1: Start/Resume opens Plan on the selected trip/day with existing journey controls. Explain this place opens Guide; preserve progress and next-day navigation.
+
+### Increment 2 - Visual timeline
+- [x] P13-T2: Small attributed photos, stop numbers, times/durations, journey status, and photo fallbacks in the saved-day timeline.
+- [x] P13-T3: Real walking time/distance between stops, with missing-route states and existing hotel/return behavior.
+
+### Increment 3 - Place actions
+- [x] P13-T4: Expandable inline stop cards (approved replacement for the separate sheet/panel) with compact journey actions, existing timing edits, directions, and an accessible trash icon; browsing never advances progress. Mark visited/Skip advances and opens the next stop; Finish day completes the last.
+- [x] P13-T5: Explain this place opens AI Guide for the selected stop; follow-up questions retain that context without requiring arrival or changing progress. Preserve sourced explanations and explicit arrival semantics.
+
+### Increment 4 - Overview and map
+- [x] P13-T6: Overview/day cards with photo strips, stop counts, and real distance summaries.
+- [x] P13-T7: Guide-first desktop layout and existing Guide/Plan/Map navigation; preserve day/place selection, progress, and unsaved edits.
+
+### Increment 5 - Verification
+- [ ] P13-T8: Phone/tablet/desktop geometry and keyboard checks; start/resume/finish and refresh recovery; photo/route failures and AI/manual review. Record fixture versus live checks and run Jest/builds.
+
+Visual trip-creation preferences remain a separate follow-up. Social importing, collaboration, new transport modes, and route optimization are outside this phase.
+
+
+P13-T1 implementation note: primary Start/Resume links now target Plan. Journey controls use the existing mounted journey component and move between Plan and Guide; explanations open Guide and next-day navigation opens Plan. Regression coverage checks entry URLs and moving controls without a second start request. Production client/server builds pass. Responsive browser geometry and signed-in Start/Resume smoke remain pending, so P13-T1 is not yet checked complete.
+
+P13-T1 automated verification: all 136 client and 271 server tests pass; both production builds pass. Browser geometry and signed-in smoke remain pending.
+
+
+### Phase 13 inline-stop refinement - 2026-09-28
+
+The user's latest design supersedes the initial separate Plan journey card and the proposed selected-place sheets: Plan now has a compact completion summary and expandable stop cards. Photos are 48px thumbnails in the stop header; photo attribution is disclosed inside the expanded card. Explanation text stays in Guide, opened with the selected stop as question context. Manual removal uses a labelled trash icon, and reorder/move controls stay collapsed. Mark visited/Skip saves the status then advances with the returned revision, closes the completed stop and opens the next. If advance fails, completion remains saved and Next stop retries only advancement. Browsing and asking about future/completed stops never marks arrival.
+
+P13-T1/T2/T4/T5 are verified and checked complete. All 140 client and 275 server tests pass; the additional thumbnail-credit regression passes (141 client tests total). Production builds pass. Edge fixtures at 360/768/1440 px verify entry into Plan, selected-stop Guide/follow-ups, completion/skip/finish, failed-advance recovery, refresh persistence, keyboard expansion, thumbnail dimensions, missing-photo fallback and no page overflow. Auth, data, images and source replies are mocked; live/hosted smoke and physical-device checks remain release work. Earlier pending P13-T1 notes above are superseded by this verification. Phase 13 remains open for T3/T6/T7/T8.
+
+P13-T4/T5 follow-up: remove the duplicate Your journey controls from Guide. Plan remains the journey-action surface; Guide retains selected-place explanations, follow-ups, sources and audio. Next-step conversation guidance points to Plan.
+
+Guide-panel follow-up verification: 33 focused workspace/journey tests and both production builds pass. Workspace regressions verify no Guide journey panel, retained Plan actions, collapsed planning history, and no duplicate start on view switching.
+
+
+### P13-T3 verified walking timeline - 2026-09-28
+
+Completed real Mapbox leg presentation: hotel/start to first stop, adjacent mapped stops, and optional return. Corrected the origin offset so hotel-to-first-stop metrics cannot appear between the first two stops. One-stop hotel round trips render both legs. Unmapped stop connections stay explicitly unknown; route totals are labelled Mapped walking when stops are excluded. Loading, provider failure/retry, missing legs and no-route responses show explicit states without invented distances or times. The existing route API and schema are unchanged.
+
+Verification: all 148 client and 275 server tests and both production builds pass. Eighteen mocked Edge cases at 360/768/1440 px cover origin/return/single-stop behavior, gaps, outage/retry and null routes with no overflow. Report: e2e/.artifacts/plan-walking-report.json; run instructions are in e2e/README.md. These are fixtures, not live Mapbox/GPS verification. P13-T3 is complete; Increment 2 is complete. Phase 13 remains open for T6/T7/T8, with T6 (overview/day cards) next.
+
+- [x] **QA-AI-07 / P12-T19:** Preserve the place during country-only corrections and preserve a known country when replacing the place. Mapbox destination search now includes localities as well as cities, applies a recognized country constraint and filters mismatching results. Before the fix, the real Ksamil/Dhermi conversation returned Colombian Albania matches, Greek Thermi, and lost Dhermi on the final correction. After the fix, all four turns resolve Albanian destinations. A signed-in 440px UI check passes Plan for me and Choose with me through date-based destination verification without saving trips. Regression runners: e2e/live-destination-correction.cjs and e2e/live-destination-correction-browser.cjs. No schema migration.
+
+- [x] **QA-AI-08 / P12-T19:** Route a scheduled single-stop addition to a verified saved-day proposal, including cafe/caffe spelling and ordinal day references. The screenshot request targets day 2 even with day 1 selected. Delegating "u should do it for me" preserves exact review and does not silently save. Untimed place-choice requests retain the existing discovery flow. Four focused regressions failed before the fix; final focused suites pass 37 tests. Browser fixtures at 360/768/1440 px check the exact request, day IDs, 08:00 review and no writes before confirmation. Real AI/Geoapify/Mapbox Vlore service check creates one coffee proposal at 08:00, preserving an existing stop and journey progress, with synthetic persistence only. Both production builds pass; no migration.
+
+QA-AI-08 final verification: full suites pass 154 client and 276 server tests (430 total). Both builds pass. The exact single-cafe scenario is included in the default saved-day browser case collection as well as the --single-stop shortcut.
+
+- [x] **QA-AI-09 / P12-T19:** Stop/place/activity synonym routing, AI clarification for underspecified additions, and partial verified-place availability. Clarification replies retain the original request and day references. Partial proposals state requested versus available counts and unavailable roles; missing meals are not replaced with cafes. No matches asks for different interests/area. Saved overlapping visits produce the actual conflict explanation and Review times in Plan rather than misleading fewer-stops advice. Existing invalid schedules are not silently edited. Phone/tablet/desktop browser recovery fixtures and real AI stop/place clarification plus real Vlore cafe proposal pass. No migration.
+
+QA-AI-09 verification: full suites pass 157 client and 279 server tests (436 total); both production builds pass. Six responsive recovery browser cases pass; real AI stop/place clarification and real Vlore cafe/time/provider verification pass. Existing overlapping saved times still require review in Plan before additions can be saved.
+
+
+### QA-AI-10 - Sparse new-trip destinations
+
+- [x] **QA-AI-10 / P12-T19:** Return available verified stops for sparse automatic new-trip requests instead of requiring two restaurants and one cafe every day. Preserve that default mix when available; otherwise search verified parks/shopping alternatives for default requests. Explicit role requests remain limited to their requested categories. Show a partial-availability notice, identify dates without stops, and keep exact save review. Zero results retain trip details and invite another area or interests. Regression tests cover one-place/three-day trips, no results, fixed-date reservations, explicit roles, and verified alternatives.
+- Verification: real Spille, Albania discovery returned four distinct verified places across three days; the CJS live check also exercises real-AI visit schedules. Browser interaction with this latest sparse flow remains a follow-up smoke check.
+
+
+### QA-SCHEDULE-01 - Manual visit timing edits (2026-09-29)
+
+- [x] **QA-SCHEDULE-01 / P12-T16, P12-T19:** The saved-trip editor accepts hours plus minutes. One Save activity action automatically shifts later flexible visits in the existing order, adds rounded Mapbox walking time, and saves the edit and start times atomically. Later gaps remain intact; fixed bookings and completed/skipped visits are protected. Earlier conflicts, midnight overflow and provider failures return actionable errors without partial writes. A final unscheduled stop remains flexible. There is no additional confirmation for flexible timing edits.
+- Verification: 449 Jest tests pass; actual Supabase + Mapbox synthetic-trip save checks one revision increment, preserved order, stale edit rejection and fixed-conflict rollback. Temporary test trip removed. Browser CJS covers one-click save at phone/tablet/desktop widths with controlled API fixtures. Additive migration `20260929100000_manual_schedule_edits.sql` applied to linked development Supabase.
+
+
+### Increment 4 verification - 2026-09-29
+P13-T6/T7: overview cards show stop counts, photo strips and provider route totals, with explicit missing-route recovery. Edge browser fixtures passed at 360/768/1440 px, preserving selected stops, journey progress and unsaved day edits with no writes. User requested the original Guide/Plan/Map navigation and Guide beside Plan or Map on desktop; map styling is unchanged.
+- [x] QA-AI-11: General city/trip questions use ordinary chat before or during journeys; named-place questions and selected-place follow-ups use sourced guidance. UI regression cases and a real OpenRouter Milan city-question check passed.
+P13-T8 remains open for the broader final QA gate.
+
+
+### Saved-day addition recovery - 2026-09-29
+- [x] QA-AI-12 / P12-T19: Resolve duplicate destination names against an existing provider-backed stop; distinguish destination lookup errors from trip-data failures. Support park/shopping roles, preserve the requested day through clarification, and separate the latest answer from historical categories. Surprise requests also search parks/shopping; discovery checks additional pages when first-page options are exhausted. Exact review/confirmation remains required.
+Verified: real Milan restaurant preview using the authorized saved trip without itinerary writes; real Reutlingen surprise/park recovery with synthetic itinerary data; repeated clarification browser fixtures at 360/768/1440 px, including Day 1 while Day 3 is selected. Full Jest run passed 167 client and 291 server tests. No database migration is required. The second saved trip was not disclosed to AI; its real account journey remains untested in this check.
+
+
+### Active-journey addition diagnosis - 2026-09-29
+- [x] QA-AI-13 / P12-T19, P12-T16: Preserve saved stop order when timing untimed visits and recovering invalid AI schedules during active-journey additions. The fallback previously filled early gaps and sorted by time, which can move an existing untimed stop before the first saved stop; the journey order guard then rejects an otherwise schedulable addition as INFEASIBLE. Ensure every supported addition role is retained in fallback, preserve completed progress and fixed times, and report the actual conflict rather than the generic capacity message.
+Evidence: actual signed-in browser reproduced SAVED_DAY_INFEASIBLE on Milan Days 1 and 2 after an add-place request and surprise reply. Read-only real-provider traces repeated Day 1 failure twice and Day 2 once: fallback assigned the final untimed stop 06:00 and inserted the new stop between existing timed visits; real walking fitting passed but journey order validation failed. The same service request passed on Day 5 with two timed existing visits. This is separate from the QA-AI-12 destination/category fixes. No itinerary changes were applied.
+
+QA-AI-13 resolution: active-journey fallback now walks through existing stops in saved order, preserves timed blocks, schedules untimed visits afterward, and appends additions. Parks and shopping remain included in recovery. Explicit user times are protected; untimed dinner starts no earlier than 17:00. Real walking shifts flexible visits without changing saved timed visits. Genuine failures describe order/time or walking conflicts. Focused regression tests cover all three non-meal roles and incompatible explicit times. Actual signed-in real-AI browser retests returned HTTP 200 proposals for Milan Days 1 and 2, keeping 08:00/11:15 and existing order; no apply request occurred.
+Final QA-AI-13 regression run: 167 client + 295 server tests passed (462 total).
+
+
+### P13-T6 compact overview refinement - 2026-09-29
+
+User requested T6 only, with no T7 layout changes. Day cards now form a compact single-column list: day/date and stop count in one header, existing real walking summary, four 40px thumbnails and a +N remaining-stop indicator. The row itself opens the day; the separate Open day button is removed. Photo credits and route retry remain separate accessible controls.
+
+Verification: three focused overview tests and both builds pass. T6-only Edge fixtures pass at 360/768/1440 px, checking row height/stacking, +N, route retry, empty days and day selection with no writes or overflow. Auth/providers are mocked. The broader map fixture encountered a popup blocking a marker click; it is outside this T6 change and is not claimed as a passing new T7 check. P13-T6 remains complete; T7 implementation is unchanged.
+
+P13-T7 styling follow-up (2026-09-29): vertically center the selected text and arrow in both Chromium workspace dropdowns. Navigation and selection behavior are unchanged. Client production build passes; browser alignment still needs visual confirmation.
+
+P13-T6/T7 Plan simplification (2026-09-29): one Overview/day navigation row replaces duplicate day controls; Plan omits the workspace day dropdown. Add day, date edits, removal and walking-limit controls share Day options. The selected day/date is the single timeline heading, and next-day navigation is hidden while the journey needs itinerary-change review. Existing progress, stop actions and manual edits remain. Verified: 11 focused itinerary tests and client production build pass; responsive overview fixtures pass at 360/768/1440 px. Fixture data/providers are mocked; this does not close P13-T8 or hosted release checks.

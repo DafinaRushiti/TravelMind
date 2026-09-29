@@ -127,12 +127,25 @@ export function validateNewTripDay(raw: unknown, places: DayPlace[], constraints
 
 // Recovery for a malformed AI schedule. These are provisional visit times, not
 // claims about opening hours; the route and exact review still validate them.
-export function fallbackNewTripDay(places: DayPlace[], constraints?: PlanningConstraints, fixedStops: FixedStop[] = [], suggestedDuration = 60) {
+export function fallbackNewTripDay(places: DayPlace[], constraints?: PlanningConstraints, fixedStops: FixedStop[] = [], suggestedDuration = 60, order?: { preserveOrder: boolean; notBefore?: Record<string, string> }) {
   if (!places.length) throw new NewTripDayError('INVALID_OUTPUT')
   const start = constraints ? toMinutes(constraints.startTime) : 8 * 60
   const end = constraints ? toMinutes(constraints.endTime) : 20 * 60
   const gap = constraints?.pace === 'relaxed' ? 60 : constraints?.pace === 'full' ? 15 : constraints?.pace === 'active' ? 30 : 45
   const format = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  if (order?.preserveOrder) {
+    const orderedItems: { placeId: string; startTime: string; durationMinutes: number }[] = []
+    let cursor = start
+    for (const place of places) {
+      const fixed = fixedStops.find(stop => stop.placeId === place.id)
+      const visitStart = fixed ? toMinutes(fixed.startTime) : Math.max(cursor, order.notBefore?.[place.id] ? toMinutes(order.notBefore[place.id]) : cursor)
+      const durationMinutes = fixed?.durationMinutes ?? suggestedDuration
+      if (visitStart < cursor || visitStart + durationMinutes > end) throw new NewTripDayError('INVALID_OUTPUT')
+      orderedItems.push({ placeId: place.id, startTime: format(visitStart), durationMinutes })
+      cursor = visitStart + durationMinutes
+    }
+    return validateNewTripDay({ items: orderedItems }, places, constraints, false, fixedStops)
+  }
   const items = fixedStops.map(fixed => ({ ...fixed }))
   let cursor = start
   for (const place of places) {

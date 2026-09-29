@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { parse } = require('dotenv')
-const base = 'http://127.0.0.1:5174'
+const base = process.env.TRAVELMIND_BROWSER_URL || 'http://127.0.0.1:5174'
 const project = new URL(parse(fs.readFileSync(path.join(__dirname, '../client/.env'))).VITE_SUPABASE_URL).hostname.split('.')[0]
 const trip = { id: 'mixed-trip', title: 'Pristina trip', destination_name: 'Pristina', destination_country: 'Kosovo', destination_timezone: 'Europe/Belgrade', start_date: '2026-09-28', end_date: '2026-09-29', revision: 1 }
 const days = [1, 2, 3].map(day_number => ({ id: `mixed-day-${day_number}`, day_number, date: `2026-09-${27 + day_number}`, items: [] }))
@@ -15,7 +15,8 @@ const candidates = [
   ['sight-two', 'Fixture Monument', 'tourism.sights', '14:00'],
   ['dinner', 'Fixture Dinner', 'catering.restaurant', '19:00'],
 ].map(([id, name, category, start_time]) => ({ id, name, category, start_time, latitude: 42.66, longitude: 21.16, address: 'Fixture Pristina', provider: 'Geoapify', attribution: 'Fixture Geoapify' }))
-const scenarios = require('./saved-day-mixed-cases.cjs')
+const allScenarios = require('./saved-day-mixed-cases.cjs')
+const scenarios = process.argv.includes('--single-stop') ? allScenarios.filter(value => value.id === 'single-cafe-ordinal') : process.argv.includes('--recovery') ? allScenarios.filter(value=>['unclear-stop','partial-places'].includes(value.id)) : allScenarios
 const previewOnly = process.argv.includes('--preview-only')
 const activeOnly = process.argv.includes('--active-journey')
 async function run() {
@@ -28,10 +29,10 @@ async function run() {
       const targetDay = days[(scenario.targetDay ?? 2) - 1]
       const localDays = structuredClone(days)
       if (scenario.existing) localDays[1].items.push({ id: 'existing-stop', title: 'Existing fixed stop', position: 0, start_time: '07:00:00', duration_minutes: 30, is_fixed: true, external_place_id: 'existing', place_provider: 'geoapify', place_latitude: 42.66, place_longitude: 21.16 })
-      const selected = candidates.filter(place => place.category !== 'tourism.sights')
+      const selected = candidates.filter(place => scenario.singleCoffee ? place.id === 'coffee' : place.category !== 'tourism.sights')
       for (let index = 0; index < (scenario.sights ?? 2); index++) selected.push({ ...candidates[1], id: `sight-${index}`, name: `Fixture Sight ${index + 1}`, start_time: `${String(10 + index).padStart(2, '0')}:00` })
       selected.find(place => place.id === 'coffee').start_time = scenario.coffeeTime ?? '12:00'
-      selected.find(place => place.id === 'dinner').start_time = scenario.dinnerTime ?? '19:00'
+      if (!scenario.singleCoffee) selected.find(place => place.id === 'dinner').start_time = scenario.dinnerTime ?? '19:00'
       selected.sort((a, b) => a.start_time.localeCompare(b.start_time))
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       page.setDefaultTimeout(10000)
@@ -60,8 +61,9 @@ async function run() {
           const requestedDays = (scenario.requestedDays ?? [scenario.targetDay ?? 2]).map(number => days[number - 1])
           assert.deepEqual(route.request().postDataJSON().day_ids, requestedDays.map(day => day.id))
           if (scenario.providerFailure && attempts === 1) return route.fulfill({ status: 502, json: { error: { code: 'AI_UNAVAILABLE', message: 'Planning temporarily unavailable. Try again.' } } })
+          if(scenario.clarify && attempts <= (scenario.replies?.length ?? 1))return route.fulfill({status:422,json:{error:{code:'SAVED_DAY_CLARIFICATION',message:'Would you like a cafe or a sight?'}}})
           const additions = selected.map(place => ({ item_id: null, place_id: place.id, name: place.name, start_time: place.start_time, duration_minutes: 45, role: place.id === 'coffee' ? 'coffee' : place.id === 'breakfast' ? 'breakfast' : place.id === 'dinner' ? 'dinner' : 'sight' }))
-          json = { proposal: { id: '00000000-0000-4000-8000-000000000003', trip_id: trip.id, expires_at: new Date(Date.now() + 600000).toISOString(), days: requestedDays.map(day => ({ day_id: day.id, day_date: day.date, retained_stop_count: scenario.existing && day.id === targetDay.id ? 1 : 0, items: additions, full_schedule: additions, schedule_review: { note: 'Fixture walking review' } })) } }
+          json = { proposal: { id: '00000000-0000-4000-8000-000000000003', trip_id: trip.id, expires_at: new Date(Date.now() + 600000).toISOString(), days: requestedDays.map(day => ({ day_id: day.id, day_date: day.date, availability_notice: scenario.partial ? 'I could find only 1 of 3 requested new stops. Review these verified options.' : null, retained_stop_count: scenario.existing && day.id === targetDay.id ? 1 : 0, items: additions, full_schedule: additions, schedule_review: { note: 'Fixture walking review' } })) } }
         }
         else if (url.pathname.endsWith('/day-proposals/00000000-0000-4000-8000-000000000003/apply')) { writes++; json = { proposal: { trip_id: trip.id, status: 'applied' } } }
         else if (url.pathname === '/api/ai/itinerary/proposals') {
@@ -77,11 +79,22 @@ async function run() {
         return route.fulfill({ json })
       })
       try {
-        await page.goto(`${base}/ai-guide?trip=${trip.id}&day=${targetDay.id}`)
-        await page.getByRole('combobox', { name: 'Trip day' }).selectOption(targetDay.id)
-        if (scenario.activeJourney) await page.getByRole('heading', { name: 'Your journey', exact: true }).waitFor()
+        await page.goto(`${base}/ai-guide?trip=${trip.id}&day=${days[(scenario.initialDay ?? scenario.targetDay ?? 2)-1].id}`)
+        await page.getByRole('combobox', { name: 'Trip day' }).selectOption(days[(scenario.initialDay ?? scenario.targetDay ?? 2)-1].id)
+        if (scenario.activeJourney) await page.getByText(/On your journey/).waitFor()
         await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill(message)
         await page.getByRole('button', { name: 'Send', exact: true }).click()
+        if(scenario.clarify){
+          for(const reply of scenario.replies ?? ['a cafe at 08:00 please']) {
+            await page.getByText('Would you like a cafe or a sight?',{exact:true}).waitFor()
+            await page.getByRole('textbox',{name:'Ask AI Guide'}).fill(reply)
+            await page.getByRole('button',{name:'Send',exact:true}).click()
+            assert.equal(await page.getByRole('textbox',{name:'Ask AI Guide'}).inputValue(),'')
+            await page.waitForTimeout(100)
+          }
+          const requests=calls.filter(call=>call.path==='/api/ai/itinerary/day-proposals')
+          for (const [index,reply] of (scenario.replies ?? []).entries()) assert.ok(requests[index+1].body.preferences.includes('Clarification: '+reply))
+        }
         if (scenario.followUp) {
           await page.getByRole('heading', { name: 'Review proposed additions', exact: true }).waitFor()
           await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill(scenario.followUp)
@@ -101,8 +114,17 @@ async function run() {
         assert.equal(await review.locator('ol > li').count(), selected.length * (scenario.requestedDays?.length ?? 1), 'Requested meal, cafe and sightseeing counts on every requested day')
         for (const candidate of selected) await review.getByText(`${candidate.start_time} · ${candidate.name}`, { exact: false }).first().waitFor()
         assert.ok(await review.getByRole('button', { name: 'Confirm and save these stops' }).isEnabled())
+        if(scenario.partial)await review.getByText('I could find only 1 of 3 requested new stops.',{exact:false}).waitFor()
         assert.ok(calls.some(call => call.path === '/api/ai/itinerary/day-proposals'), 'Request a reviewable proposal for the selected day, without favorites')
         assert.equal(writes, 0, 'No itinerary writes before explicit confirmation')
+        if(scenario.delegate){
+          await page.getByRole('textbox',{name:'Ask AI Guide'}).fill(scenario.delegate)
+          await page.getByRole('button',{name:'Send',exact:true}).click()
+          await page.getByText('I prepared the verified stops and times below.',{exact:false}).waitFor()
+          assert.equal(writes,0,'Delegating does not bypass exact review')
+          const sent=calls.find(call=>call.path==='/api/ai/itinerary/day-proposals')
+          assert.ok(sent,'Single cafe uses verified proposal flow')
+        }
         if (scenario.cancel) {
           await review.getByRole('button', { name: 'Discard proposal', exact: true }).click()
           assert.equal(await page.getByRole('heading', { name: 'Review proposed additions', exact: true }).count(), 0)

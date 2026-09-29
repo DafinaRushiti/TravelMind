@@ -4,7 +4,7 @@ import * as toolService from './ai-tool-service'
 import * as previewService from './trip-preview-service'
 import { resolveRequestedPlaceMix } from './requested-place-mix-service'
 jest.mock('./requested-place-mix-service', () => ({ resolveRequestedPlaceMix: jest.fn().mockResolvedValue(null) }))
-import { discoveryCategories, recoverDefaultSelection, selectAutomaticTripPlaces, validateAutomaticSelection } from './automatic-trip-planning-service'
+import { discoveryCategories, recoverSparseSelection, recoverDefaultSelection, selectAutomaticTripPlaces, validateAutomaticSelection } from './automatic-trip-planning-service'
 
 it('recovers a five-day Tokyo selection without substituting extra restaurants for sights', () => {
   const dates = Array.from({ length: 5 }, (_, index) => `2026-10-0${index + 1}`)
@@ -198,4 +198,20 @@ it('defaults to eight verified stops with two meals, one coffee and five sights'
     if (model === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = model
     jest.restoreAllMocks()
   }
+})
+
+
+it('offers a single verified place for a three-day sparse destination without repeating it', () => {
+  expect(recoverSparseSelection(['2026-10-01', '2026-10-02', '2026-10-03'], [places[1]], 8)).toEqual([{ date: '2026-10-01', place_ids: ['sight-1'] }])
+})
+it('keeps sparse explicit roles honest and reserves a fixed stop on its actual date', () => {
+  const dates = ['2026-10-01', '2026-10-02', '2026-10-03']
+  expect(recoverSparseSelection(dates, places, 5, [{ day_date: dates[2], place_id: 'sight-1' }], { meals: 2, cafes: 1, sights: 2 })).toEqual([{ date: dates[2], place_ids: ['sight-1'] }])
+  expect(recoverSparseSelection(dates, [], 8)).toEqual([])
+})
+
+it('keeps available meals and coffee while using verified alternative categories for surprise me', () => {
+  const options = ['catering.restaurant', 'catering.restaurant', 'catering.cafe', 'leisure.park'].map((category, index) => ({ ...places[1], id: 'alternative-' + index, category }))
+  expect(recoverSparseSelection(['2026-10-01'], options, 8)[0].place_ids).toEqual(options.map(place => place.id))
+  expect(recoverSparseSelection(['2026-10-01'], [options[3]], 8)[0].place_ids).toEqual([options[3].id])
 })

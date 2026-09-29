@@ -45,3 +45,34 @@ it('uses web excerpts for a cited explanation and skips web search when Wikipedi
   expect((await request(app).post(path).send({ message: 'Explain this place' })).status).toBe(200)
   expect(web.retrieveWebGuideSources).not.toHaveBeenCalled()
 })
+
+
+it('explains an explicitly selected owned stop before starting without changing progress', async () => {
+  const id = '00000000-0000-4000-8000-000000000003'
+  jest.mocked(journey.readJourney).mockResolvedValue({ ...owned, journey: null, day: { items: [{ ...stop, id }] } } as never)
+  const advance = jest.spyOn(journey, 'advanceJourney')
+  const response = await request(app).post(path).send({ message: 'Explain this place', item_id: id })
+  expect(response.status).toBe(200)
+  expect(response.body.item_id).toBe(id)
+  expect(advance).not.toHaveBeenCalled()
+})
+it('explains a selected future stop without changing the current stop or requiring arrival', async () => {
+  const id = '00000000-0000-4000-8000-000000000003'
+  jest.mocked(journey.readJourney).mockResolvedValue({ ...owned, day: { items: [stop, { ...stop, id, title: 'Museum' }] } } as never)
+  const response = await request(app).post(path).send({ message: 'Tell me more', item_id: id })
+  expect(response.status).toBe(200)
+  expect(response.body).toMatchObject({ item_id: id, name: 'Museum' })
+})
+it('rejects a selected stop outside the owned day before using sources or AI quota', async () => {
+  const response = await request(app).post(path).send({ message: 'Explain', item_id: '00000000-0000-4000-8000-000000000003' })
+  expect(response.status).toBe(404)
+  expect(guide.retrieveGuideSources).not.toHaveBeenCalled()
+  expect(usage.reserveAiUsage).not.toHaveBeenCalled()
+})
+it('does not expose another owner trip through an explicit stop request', async () => {
+  const { TripServiceError } = await import('../services/trip-service')
+  jest.mocked(journey.readJourney).mockRejectedValue(new TripServiceError('NOT_FOUND'))
+  const response = await request(app).post(path).send({ message: 'Explain', item_id: '00000000-0000-4000-8000-000000000003' })
+  expect(response.status).toBe(404)
+  expect(usage.reserveAiUsage).not.toHaveBeenCalled()
+})

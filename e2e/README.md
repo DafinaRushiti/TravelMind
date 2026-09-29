@@ -87,3 +87,36 @@ Manual usage/testing walkthrough: docs/manual-testing.md. Real Ibiza question-or
 node e2e/live-ibiza-schedule.cjs uses real signed-in AI/Geoapify/Mapbox for Ibiza December 22-25 2026, surprise me and the Balanced button. It checks all four day previews and arrival at Review before saving. It creates no trip and does not assert final confirmation/persistence. Credentials use TM_SMOKE_EMAIL/TM_SMOKE_PASSWORD; reports are ignored under .artifacts. Provider billing applies.
 
 Journey layout regression: ui-refinement.cjs now includes ten-stop journeys and long explanations at 360/768/1440 px. It checks controls outside Chat messages, Mark visited remaining visible while reading history, and automatic chat scrolling after another explanation. Set TRAVELMIND_BROWSER_URL to override its default port 5174. This is a browser layout fixture, not a real-AI evaluation.
+
+
+### Inline Plan journey
+
+With Vite at http://127.0.0.1:5174, run node e2e/inline-journey.cjs. Mocked Edge fixtures at 360/768/1440 px cover Start/Continue entry into Plan, compact thumbnails/credits, selected-stop Guide and follow-up questions, visiting/skipping/finishing, failed-advance retry after refresh, reopening completed stops, keyboard expansion, and page overflow. The report and screenshots are in e2e/.artifacts/inline-journey*. Auth, API, photos and source replies are mocked; this does not replace real-provider, hosted or physical-device verification.
+
+
+### Plan walking timeline (P13-T3)
+
+With Vite at http://127.0.0.1:5174, run node e2e/plan-walking.cjs. Eighteen mocked Edge cases cover hotel-to-first-stop, correctly indexed between-stop legs, optional returns, a single-stop hotel round trip, missing-location gaps, route outage/retry, and no-route replies at 360/768/1440 px. The report is e2e/.artifacts/plan-walking-report.json. Auth, itinerary, origins, and Mapbox responses are fixtures; this verifies presentation and recovery rather than live route accuracy or GPS.
+
+Destination corrections: after npm run build -w server, run node e2e/live-destination-correction.cjs for real OpenRouter and Mapbox checks. node e2e/live-destination-correction-browser.cjs uses the local app on localhost:5173 and TM_SMOKE_EMAIL/TM_SMOKE_PASSWORD for the signed-in 440px conversation in both planning modes. Neither runner saves trips. Includes the reported Ksamil -> Dhermi -> country clarification, city-only replacements, country-only corrections and accented spelling. Reports are ignored under .artifacts.
+
+Single scheduled saved stop: TRAVELMIND_BROWSER_URL can override the frontend URL for node e2e/saved-day-mixed-plan.cjs --single-stop. The 360/768/1440 px fixture checks the screenshot's second-day caffe at 8 o clock, while day 1 is selected, and "u should do it for me" without an implicit write. After a server build, node e2e/live-single-cafe-proposal.cjs tests real AI/Geoapify/Mapbox in Vlore with synthetic itinerary/journey/database fixtures; it does not save to Supabase. Reports stay under ignored .artifacts.
+
+Stop/place recovery: node e2e/saved-day-mixed-plan.cjs --recovery checks clarification and partial proposals at 360/768/1440 px using HTTP fixtures. Both cases are included in the ordinary saved-day case collection. node e2e/live-single-cafe-proposal.cjs --clarification independently checks real AI stop/place clarification before a real-provider cafe proposal; itinerary and persistence are synthetic, not account writes.
+
+
+Sparse new-trip live check: after `npm run build -w server`, run `node e2e/live-sparse-trip.cjs`. It uses configured real Mapbox/Geoapify discovery and real AI visit scheduling for Spille, Albania (October 1-3, 2026). It verifies unique provider-backed place IDs and nonempty schedules; it does not sign in, write trips, or replace a browser UI smoke check.
+
+
+Manual schedule regressions: `node e2e/item-schedule-browser.cjs` (local client at localhost:5173, overridable with TRAVELMIND_BROWSER_URL) uses controlled auth/API fixtures and Edge at 360/768/1440px. It edits 1h17m to 1h10m, changes 08:00 to 09:00, then verifies a single Save automatically shifts the second visit to 10:18 with eight minutes walking and no confirmation. `node e2e/live-item-schedule.cjs` uses TM_SMOKE_EMAIL/TM_SMOKE_PASSWORD from the environment, real configured Supabase and Mapbox, creates one explicitly named temporary QA trip, verifies atomic shifts/revisions/fixed conflicts, and deletes that fixture in finally. No AI call is needed for deterministic manual timing edits.
+
+
+Overview/navigation: `node e2e/overview-map.cjs` uses Edge and controlled auth/API/Mapbox fixtures at 360/768/1440 px. It checks route totals and retry, empty days, photos, original Guide/Plan/Map navigation, selected-place persistence, unsaved edits and unchanged journey progress without writes. After a server build, `node e2e/live-guide-scope.cjs` checks a real AI answer to the Milan city question without venue narrowing or journey gating; it is a service evaluation, not a signed-in browser test.
+
+
+Saved addition recovery: after building the server, `node e2e/live-saved-addition-recovery.cjs` requires TM_SMOKE_EMAIL/TM_SMOKE_PASSWORD and uses the previously authorized Milan saved trip for a real-provider restaurant preview without saving itinerary changes. Its proposal-storage probe uses a nonexistent trip and cannot create a proposal. `node e2e/live-synthetic-stop-recovery.cjs` uses real AI/Mapbox/Geoapify with a wholly synthetic Reutlingen itinerary, checking unclear requests, surprise choices and a later park clarification. Neither runner applies changes. To check UI replies, set TRAVELMIND_BROWSER_URL and SCENARIO_ID=repeated-category-clarification, then run `node e2e/saved-day-mixed-plan.cjs --preview-only`; browser fixtures cover 360/768/1440 px and target-day preservation.
+
+
+QA-AI-13 browser regression: with the local app running, supply TM_SMOKE_EMAIL/TM_SMOKE_PASSWORD and run `node e2e/live-active-untimed-addition-browser.cjs`. TM_INSPECT_DAY=1 or 2 selects the previously authorized Milan saved-trip case. This uses real sign-in, AI and providers, asserts a prepared proposal with preserved existing order/times, and blocks apply requests. It creates a pending review but never saves itinerary changes. Screenshots and sanitized response reports are ignored under e2e/.artifacts; auth state stays in memory. Requires an account with that Milan fixture; unrelated saved trips are not sent to AI.
+
+For T6-only compact overview checks, run node e2e/overview-map.cjs --overview-only with TRAVELMIND_BROWSER_URL set to the local Vite URL. This skips Map interactions and checks 360/768/1440 px row sizing, stacking, remaining-stop counts, day selection, empty days and route retry. Report: .artifacts/overview-compact-report.json. Auth/providers are mocked.

@@ -18,7 +18,7 @@ export function TripPrimaryAction({ session, trip, dayId, className = '' }: { se
   const unavailable = trip.status === 'active' && (itinerary.isError || journey.isError)
   const emptyActive = trip.status === 'active' && itinerary.isSuccess && !day?.items.length
   const label = trip.status === 'completed' ? 'Review trip' : resumable ? (trip.status === 'active' ? 'Continue journey' : 'Resume journey') : startToday ? (trip.status === 'active' ? 'Start journey' : 'Start today') : journey.data?.journey ? 'Review day' : emptyActive ? 'Edit plan' : unavailable ? 'Review trip' : 'Continue planning'
-  const view = emptyActive || unavailable || trip.status === 'completed' || journey.data?.journey && !resumable ? 'plan' : 'guide'
+  const view = resumable || startToday || emptyActive || unavailable || trip.status === 'completed' || journey.data?.journey && !resumable ? 'plan' : 'guide'
   const href = tripWorkspace(trip.id, day?.id ?? dayId, view) + (resumable || startToday ? '&journey=start' : '')
   if (checkingActive) return <Button disabled className={`min-h-11 rounded-xl ${className}`}>Checking journey...</Button>
   return <Button asChild className={`min-h-11 rounded-xl ${className}`}><Link to={href}>{label} <span aria-hidden="true">→</span></Link></Button>

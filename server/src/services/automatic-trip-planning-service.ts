@@ -82,6 +82,22 @@ export function recoverDefaultSelection(dates: string[], candidates: Candidate[]
   return validateAutomaticSelection({ days }, dates, candidates, limit, fixed, required)
 }
 
+export function recoverSparseSelection(dates: string[], candidates: Candidate[], limit: number, reservedStops: Pick<FixedSelection, 'day_date' | 'place_id'>[] = [], mix: RequestedPlaceMix | null = null) {
+  const reserved = new Map(reservedStops.map(stop => [stop.place_id, stop.day_date]))
+  const days = dates.map(date => ({ date, place_ids: candidates.filter(place => reserved.get(place.id) === date).map(place => place.id) }))
+  const prefixes = ['catering.restaurant', 'catering.cafe', 'tourism.sights']
+  const quotas = mix ? [mix.meals, mix.cafes, mix.sights] : null
+  for (const place of candidates) {
+    if (reserved.has(place.id)) continue
+    const role = prefixes.findIndex(prefix => place.category.startsWith(prefix))
+    if (quotas && (role < 0 || quotas[role] === 0)) continue
+    const eligible = days.filter(day => day.place_ids.length < limit && (quotas || role > 1 || role < 0 || day.place_ids.filter(id => candidates.find(candidate => candidate.id === id)!.category.startsWith(prefixes[role])).length < [2, 1][role]) && (!quotas || day.place_ids.filter(id => candidates.find(candidate => candidate.id === id)!.category.startsWith(prefixes[role])).length < quotas[role]))
+    eligible.sort((a, b) => a.place_ids.length - b.place_ids.length)
+    eligible[0]?.place_ids.push(place.id)
+  }
+  return days.filter(day => day.place_ids.length > 0)
+}
+
 export async function selectAutomaticTripPlaces(auth: AuthContext, input: TripPreviewInput & { origin?: z.infer<typeof originSelectionSchema> | null; interests: string[]; pace: 'relaxed' | 'balanced' | 'packed' | null; target_stops_per_day?: number; max_walking_km?: number; fixed_stops?: FixedSelection[]; required_stops?: Pick<FixedSelection, 'day_date' | 'place_id'>[]; excluded_place_ids?: string[] }, signal?: AbortSignal) {
   const preview = await previewTrip(input)
   const origin = await verifyNewTripOrigin(preview.destination, input.origin)
@@ -120,6 +136,17 @@ export async function selectAutomaticTripPlaces(auth: AuthContext, input: TripPr
     }
     return places
   }))
+  // Broaden a surprise/default request only when its usual meal/coffee mix is unavailable.
+  if (input.target_stops_per_day === undefined && ['catering.restaurant', 'catering.cafe'].some((prefix, index) => discovered.flat().filter(place => place.category.startsWith(prefix)).length < [2, 1][index] * preview.days.length)) {
+    for (const category of ['parks', 'shopping'] as const) {
+      if (categories.includes(category)) continue
+      const result = await executeAiTool(auth, { name: 'discover_destination_places', arguments: {
+        destination_id: input.destination_id, destination_name: input.destination_name,
+        destination_country: input.destination_country, start_date: input.start_date, end_date: input.end_date, category,
+      } })
+      if (result.tool === 'discover_destination_places') discovered.push(result.places as Candidate[])
+    }
+  }
   const fixedPlaces = await Promise.all([...new Set([...fixedStops, ...requiredStops].map(stop => stop.place_id))].map(async id => {
     const place = await getPlaceDetails(id)
     if (!nearDestination(place, preview.destination)) throw new AutomaticTripPlanError('INVALID_INPUT')
@@ -127,9 +154,17 @@ export async function selectAutomaticTripPlaces(auth: AuthContext, input: TripPr
       category: place.category ?? '', address: place.address, provider: 'Geoapify' as const, attribution: '© OpenStreetMap contributors · Geoapify' }
   }))
   const candidates = [...new Map([...fixedPlaces, ...discovered.flat()].filter(place => !excluded.has(place.id)).map(place => [place.id, place])).values()]
-  if (!candidates.length) throw new AutomaticTripPlanError('NO_PLACES')
-  if (input.target_stops_per_day && candidates.length < limit * preview.days.length) throw new AutomaticTripPlanError('NO_PLACES')
-  if (requestedMix && ['catering.restaurant', 'catering.cafe', 'tourism.sights'].some((prefix, index) => candidates.filter(place => place.category.startsWith(prefix)).length < [requestedMix.meals, requestedMix.cafes, requestedMix.sights][index] * preview.days.length)) throw new AutomaticTripPlanError('NO_PLACES')
+  const counts = ['catering.restaurant', 'catering.cafe', 'tourism.sights'].map(prefix => candidates.filter(place => place.category.startsWith(prefix)).length)
+  const neededMix = requestedMix ? [requestedMix.meals, requestedMix.cafes, requestedMix.sights] : input.target_stops_per_day === undefined ? [2, 1, 0] : null
+  const sparse = !candidates.length || (input.target_stops_per_day !== undefined && candidates.length < limit * preview.days.length) || Boolean(neededMix?.some((count, index) => counts[index] < count * preview.days.length))
+  if (sparse) {
+    const days = recoverSparseSelection(preview.days.map(day => day.date), candidates, limit, [...fixedStops, ...requiredStops], requestedMix)
+    const places = candidates.filter(place => days.some(day => day.place_ids.includes(place.id)))
+    const unplanned = preview.days.filter(day => !days.some(selected => selected.date === day.date)).map(day => day.date)
+    return { days, places, availability_notice: places.length
+      ? `I could find only ${places.length} suitable verified places for this trip. This is a partial proposal; the requested daily mix or count may not be available. No places have been invented or repeated.${unplanned.length ? ' Dates without verified stops: ' + unplanned.join(', ') + '.' : ''} Review these options or choose another area. Nothing has been saved.`
+      : 'I could not find suitable verified places nearby. Your trip details are kept. Try another area or change your interests; nothing has been saved.' }
+  }
   const key = process.env.OPENROUTER_API_KEY
   const model = process.env.OPENROUTER_MODEL
   if (!key || !model) throw new AutomaticTripPlanError('UNAVAILABLE')

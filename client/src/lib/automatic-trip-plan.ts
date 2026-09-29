@@ -7,11 +7,11 @@ import { initialDayPlanSettings, type DayPlanPreview, type DayPlanSettings } fro
 
 export type AutomaticFixedStop = { day_date: string; place_id: string; start_time: string; duration_minutes: number }
 
-export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTripPreview, interests: string[], pace: 'relaxed' | 'balanced' | 'packed' | null, fixedStops: AutomaticFixedStop[] = [], excludedPlaceIds: string[] = [], targetStopsPerDay?: number, requiredStops: { day_date: string; place_id: string }[] = [], daySettings: Record<string, DayPlanSettings> = {}, maxWalkingKm = 4): Promise<{ places: DiscoveryPlace[]; plans: DayPlanPreview[] }> {
+export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTripPreview, interests: string[], pace: 'relaxed' | 'balanced' | 'packed' | null, fixedStops: AutomaticFixedStop[] = [], excludedPlaceIds: string[] = [], targetStopsPerDay?: number, requiredStops: { day_date: string; place_id: string }[] = [], daySettings: Record<string, DayPlanSettings> = {}, maxWalkingKm = 4): Promise<{ places: DiscoveryPlace[]; plans: DayPlanPreview[]; availability_notice?: string }> {
   const selection = { destination_id: trip.destination.id, destination_name: trip.destination.name,
     destination_country: trip.destination.country, start_date: trip.days[0].date,
     end_date: trip.days[trip.days.length - 1].date }
-  const choice = await authenticatedRequest<{ places: DiscoveryPlace[]; days: { date: string; place_ids: string[] }[] }>(session, '/api/ai/new-trip/select-places', {
+  const choice = await authenticatedRequest<{ places: DiscoveryPlace[]; days: { date: string; place_ids: string[] }[]; availability_notice?: string }>(session, '/api/ai/new-trip/select-places', {
     method: 'POST', body: JSON.stringify({ ...selection, origin: originRequest(trip.origin), interests, pace, max_walking_km: Math.min(maxWalkingKm, ...Object.values(daySettings).map(settings => settings.constraints.maxWalkingKm ?? maxWalkingKm)), fixed_stops: fixedStops, excluded_place_ids: excludedPlaceIds, ...(targetStopsPerDay ? { target_stops_per_day: targetStopsPerDay } : {}), ...(requiredStops.length ? { required_stops: requiredStops } : {}) }),
   })
   const settings = initialDayPlanSettings(interests, pace)
@@ -35,6 +35,6 @@ export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTri
     selected.push(...places.filter(place => result.preview.items.some(item => item.place_id === place.id)))
     plans.push(result.preview)
   }
-  if (!plans.length) throw new Error('The day plan could not be built. Try Choose with me.')
-  return { places: selected, plans }
+  if (!plans.length && !choice.availability_notice) throw new Error('The day plan could not be built. Try Choose with me.')
+  return { places: selected, plans, availability_notice: choice.availability_notice }
 }

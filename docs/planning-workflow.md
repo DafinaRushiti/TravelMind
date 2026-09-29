@@ -124,3 +124,17 @@ For a selected saved day outside an active journey, a mixed request such as “one
 For a selected saved day, a request such as “one cafe, two sights, breakfast and dinner” prepares verified additions without favorites. Naming two or more trip days prepares one review covering each day. Existing timed visits stay fixed; untimed visits receive suggested times. Mapbox checks walking before review. The traveler may discard the proposal, use the confirmation button, or say “yes, add them” to apply it. Saving all included days is atomic and revision checked. The linked hosted migration awaits explicit deployment approval; local Supabase and live provider checks passed.
 
 Choose with me allocates a manageable share of unplanned selected places to the active day when several trip days remain. Other selected places remain for later days. This avoids sending all 14 choices to one relaxed day.
+
+
+## Approved visual Plan refinement - 2026-09-28
+
+Phase 13 incrementally moves the saved-trip journey into Plan; see [reference](references/journey-plan-reference.md). Start/Resume opens Plan with the relevant trip/day and existing progress. Explain this place opens Guide. This supersedes earlier Guide-first saved-journey entry descriptions; current new-trip planning stays available. Photo timelines, selected-place sheets, and map coordination are separate tracked increments.
+
+
+Phase 13 latest approved saved-trip journey: Plan uses expandable inline stop cards with 48px thumbnails, a compact completion summary, and no duplicate journey panel. The active stop opens automatically; Mark visited/Skip saves completion and opens the next stop, with advancement-only recovery after a partial failure. Completed stops can be reopened. Explain this place switches to Guide with the selected stop context retained for follow-up questions; asking never confirms arrival. Existing manual edits, photo/source attribution, route services and review/confirmation remain. These instructions supersede earlier separate-card/sheet and in-card-explanation wording.
+
+Guide panel follow-up: journey progress and arrival/visit/skip/directions controls are exclusive to Plan. Guide keeps selected-place conversation, sources, follow-up questions, and audio; no duplicate Your journey panel is shown.
+
+
+### Guide question scope and workspace - 2026-09-29
+General city and trip questions can be asked before starting a journey or confirming arrival. Route explicit named-stop questions and selected-place follow-ups to sourced place guidance; answer general questions in ordinary chat. Use the existing Guide/Plan/Map navigation, keeping Guide beside Plan or Map on desktop. Browsing overview days or map markers must preserve journey progress and unsaved day edits.

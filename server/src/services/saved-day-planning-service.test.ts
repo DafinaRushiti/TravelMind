@@ -113,16 +113,87 @@ it('gives AI an explicit per-slot allowlist for one day and repairs a cafe chose
   expect(data.slots[1].allowedReferences).toEqual(['p2', 'p4'])
   expect(request.messages[0].content).toMatch(/ONE day/)
 })
-it('reports insufficient distinct meal venues before asking AI to fill them with cafes', async () => {
+it('returns available stops and an explicit shortfall without substituting cafe for dinner', async () => {
   fixture()
-  const available = [...candidates.filter(place => place.id !== 'dinner'), { ...candidates[1], id: 'extra-sight' }]
+  const available = candidates.filter(place => place.id !== 'dinner')
   jest.mocked(places.searchPlaces).mockResolvedValue({ places: available } as never)
-  await expect(prepareSavedDayPlan(auth, 'trip', 'day', 'One cafe, two sights, breakfast and dinner')).rejects.toMatchObject({ code: 'NOT_ENOUGH_PLACES' })
-  expect(ai.fetchAiProvider).toHaveBeenCalledTimes(1)
-  expect(places.getPlaceDetails).not.toHaveBeenCalled()
+  const response = (value: unknown) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(value) } }] }) }) as Response
+  jest.mocked(ai.fetchAiProvider).mockReset().mockResolvedValueOnce(response({ slots: roles.map((role,index)=>({role,time:index===2?'15:00':null})) })).mockResolvedValueOnce(response({place_ids:available.map(place=>place.id)}))
+  jest.mocked(schedule.generateNewTripDay).mockResolvedValue(available.map((place,index)=>({placeId:place.id,place,startTime:times[index],durationMinutes:45})))
+  jest.mocked(routing.walkingRoute).mockResolvedValue({ distanceMeters:300,durationSeconds:180,geometry:{type:'LineString',coordinates:[]},legs:Array.from({length:3},()=>({distanceMeters:100,durationSeconds:60})) })
+  const draft=await prepareSavedDayPlan(auth,'trip','day','One cafe, two sights, breakfast and dinner')
+  expect(draft.items).toHaveLength(4)
+  expect(draft.availability_notice).toMatch(/4 of 5.*dinner/)
+  expect(draft.items.some(item=>item.role==='dinner')).toBe(false)
+})
+it('asks a clarification before searching when the kind of stop is unclear', async () => {
+ fixture()
+ jest.mocked(ai.fetchAiProvider).mockReset().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({slots:[],clarification:'Would you like a cafe or a sight?'})}}]})} as Response)
+ await expect(prepareSavedDayPlan(auth,'trip','day','Can we add a stop?')).rejects.toMatchObject({code:'CLARIFICATION',feedback:'Would you like a cafe or a sight?'})
+ expect(places.searchPlaces).not.toHaveBeenCalled()
+})
+it('asks for another option if no requested verified places are available', async () => {
+ fixture()
+ jest.mocked(places.searchPlaces).mockResolvedValue({places:[]} as never)
+ await expect(prepareSavedDayPlan(auth,'trip','day','Add a cafe')).rejects.toMatchObject({code:'CLARIFICATION',feedback:expect.stringContaining('different kind of stop')})
 })
 it('rejects breakfast additions that would require moving an existing late journey visit', async () => {
   fixture()
   jest.mocked(itinerary.getItinerary).mockResolvedValue({ trip: { destination_name: 'Pristina', destination_country: 'Kosovo', revision: 3 }, days: [{ id: 'day', date: '2026-09-29', items: [{ id: 'existing', external_place_id: 'park', title: 'Current park', place_address: 'Pristina', place_latitude: 42.66, place_longitude: 21.16, place_category: 'leisure.park', start_time: '18:00', duration_minutes: 30, is_fixed: true }] }] } as never)
   await expect(prepareSavedDayPlan(auth, 'trip', 'day', 'Add breakfast and dinner', undefined, [], 1, true)).rejects.toMatchObject({ code: 'INFEASIBLE' })
+})
+
+it('reports an existing overlap before spending provider calls for another cafe', async () => {
+  fixture()
+  const place = { external_place_id: 'old', place_address: 'Vlore', place_latitude: 40.46, place_longitude: 19.49, place_category: 'tourism.sights', is_fixed: false }
+  jest.mocked(itinerary.getItinerary).mockResolvedValue({ trip: { revision: 3 }, days: [{ id: 'day', date: '2026-11-02', items: [
+    { ...place, id: 'one', title: 'Esmiani', start_time: '09:00', duration_minutes: 77 },
+    { ...place, id: 'two', title: 'Isa Boletini', start_time: '09:10', duration_minutes: 30 },
+  ] }] } as never)
+  await expect(prepareSavedDayPlan(auth, 'trip', 'day', 'Add a cafe at 08:00')).rejects.toMatchObject({ code: 'EXISTING_SCHEDULE_CONFLICT', feedback: expect.stringContaining('Esmiani'), dayId: 'day' })
+  expect(ai.fetchAiProvider).not.toHaveBeenCalled()
+})
+
+it('searches parks after a park clarification and preserves the verified park role', async () => {
+ fixture()
+ const park={...candidates[1],id:'park-new',category:'leisure.park'}
+ jest.mocked(places.searchPlaces).mockImplementation(async (_lon,_lat,category)=>({places:category==='parks'?[park]:[]}))
+ jest.mocked(places.getPlaceDetails).mockResolvedValue({...park,external_place_id:park.id})
+ const response=(value:unknown)=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})}) as Response
+ jest.mocked(ai.fetchAiProvider).mockReset().mockResolvedValueOnce(response({slots:[{role:'park',time:null}]})).mockResolvedValue(response({place_ids:['p1']}))
+ jest.mocked(schedule.generateNewTripDay).mockResolvedValue([{placeId:park.id,place:park,startTime:'10:00',durationMinutes:45}])
+ jest.mocked(routing.walkingRoute).mockResolvedValue({distanceMeters:0,durationSeconds:0,geometry:{type:'LineString',coordinates:[]},legs:[]})
+ const result=await prepareSavedDayPlan(auth,'trip','day','add a place. Clarification: sight. Clarification: park')
+ expect(places.searchPlaces).toHaveBeenCalledWith(21.16,42.66,'parks')
+ expect(result.items[0]).toMatchObject({place_id:'park-new',role:'park'})
+ const extraction = JSON.parse(jest.mocked(ai.fetchAiProvider).mock.calls[0][0].body as string).messages
+ expect(extraction[0].content).toContain('latest Clarification overrides')
+ expect(JSON.parse(extraction[1].content)).toEqual({request:'park',original_request:'add a place.'})
+})
+
+it('checks more discovery pages when all first-page places are already in the itinerary', async () => {
+ fixture()
+ jest.mocked(places.searchPlaces).mockImplementation(async (_lon,_lat,_category,offset)=>({places:offset===20?candidates:[]}))
+ await prepareSavedDayPlan(auth,'trip','day','Add mixed stops')
+ expect(places.searchPlaces).toHaveBeenCalledWith(21.16,42.66,'sights',20)
+})
+
+it.each(['sight', 'park', 'shopping'] as const)('recovers an active journey with its final untimed visit and a new %s without reordering existing stops', async role => {
+ fixture()
+ const category = role === 'park' ? 'leisure.park' : role === 'shopping' ? 'commercial.shopping_mall' : 'tourism.sights'
+ const newPlace = {...candidates[1], category}
+ const existing = ['first', 'second', 'untimed'].map((id,index)=>({id,external_place_id:id,title:id,place_address:'Pristina',place_latitude:42.66,place_longitude:21.16,place_category:'tourism.sights',start_time:index===0?'08:00':index===1?'11:15':null,duration_minutes:index===2?null:60,is_fixed:false}))
+ jest.mocked(itinerary.getItinerary).mockResolvedValue({trip:{destination_name:'Pristina',destination_country:'Kosovo',revision:3},days:[{id:'day',date:'2026-09-29',items:existing}]} as never)
+ jest.mocked(places.searchPlaces).mockResolvedValue({places:[newPlace]})
+ jest.mocked(places.getPlaceDetails).mockResolvedValue({...newPlace,external_place_id:newPlace.id})
+ const response=(value:unknown)=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(value)}}]})}) as Response
+ jest.mocked(ai.fetchAiProvider).mockReset().mockResolvedValueOnce(response({slots:[{role,time:null}]})).mockResolvedValue(response({place_ids:[newPlace.id]}))
+ jest.mocked(schedule.generateNewTripDay).mockRejectedValue(new schedule.NewTripDayError('INVALID_OUTPUT'))
+ jest.mocked(routing.walkingRoute).mockResolvedValue({distanceMeters:1500,durationSeconds:900,geometry:{type:'LineString',coordinates:[]},legs:Array.from({length:3},()=>({distanceMeters:500,durationSeconds:300}))})
+ const result=await prepareSavedDayPlan(auth,'trip','day','add a stop',undefined,[],1,true)
+ expect(result.full_schedule.map(stop=>stop.item_id)).toEqual(['first','second','untimed',null])
+ expect(result.full_schedule.slice(0,2).map(stop=>stop.start_time)).toEqual(['08:00','11:15'])
+ expect(result.full_schedule[2].start_time).toBe('12:20')
+ expect(result.items[0]).toMatchObject({role,place_id:newPlace.id,start_time:'13:25'})
+ expect(result.schedule_review.status).toBe('feasible')
 })

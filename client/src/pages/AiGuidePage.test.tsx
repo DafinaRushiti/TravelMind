@@ -90,7 +90,7 @@ it('keeps linked trip and day context when navigating while Guide stays mounted'
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><Link to="/ai-guide?trip=trip-b&day=day-b">Switch linked trip</Link><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
   expect((await screen.findAllByRole('heading', { name: /28 Feb 2028/ })).length).toBeGreaterThan(0)
-  expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-a')
+  expect(screen.getByRole('button', { name: 'Day 1', pressed: true })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('link', { name: 'Switch linked trip' }))
   expect((await screen.findAllByRole('heading', { name: /1 Mar 2028/ })).length).toBeGreaterThan(0)
   expect(screen.getByRole('combobox', { name: 'Trip context' })).toHaveValue('trip-b')
@@ -115,7 +115,7 @@ it('keeps trip, day, and draft across mobile planning views and focuses a saved 
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b'))
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'Keep this draft' } })
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
-  expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-b')
+  expect(screen.getByRole('button', { name: 'Day 2', pressed: true })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /^map$/i }))
   expect(screen.getByRole('button', { name: /^map$/i })).toHaveAttribute('aria-pressed', 'true')
   expect(await screen.findByText(/Verified map markers/)).toBeInTheDocument()
@@ -149,6 +149,8 @@ it('sends selected trip context through Express and displays the reply', async (
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'And tomorrow?' } })
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { key: 'Enter', shiftKey: true })
   expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(1)
+
+
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(2))
   const followUp = JSON.parse(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')[1][1].body)
@@ -409,7 +411,7 @@ it('shows an unsaved proposal and applies it only after explicit confirmation', 
   fireEvent.click(screen.getByRole('button', { name: /^guide$/i }))
   fireEvent.click(screen.getByRole('button', { name: /^plan$/i }))
   expect(screen.getByText(/Preview.*not applied/)).toBeInTheDocument()
-  expect(screen.getByRole('combobox', { name: 'Trip day' })).toHaveValue('day-a')
+  expect(screen.queryByRole('combobox', { name: 'Trip day' })).not.toBeInTheDocument()
   expect(fetchMock).not.toHaveBeenCalledWith('http://localhost:3000/api/ai/itinerary/proposals/proposal-a/apply', expect.anything())
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and add to trip' }))
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/ai/itinerary/proposals/proposal-a/apply', expect.objectContaining({ method: 'POST' })))
@@ -585,18 +587,25 @@ it('places journey activity after collapsible planning history and answers the n
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'How many stops?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(await screen.findByText('You have one saved stop.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Start Journey' }))
+  expect(await screen.findByLabelText('Journey actions for Museum')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Guide' }))
   const history = await screen.findByText(/Planning history/)
-  const active = await screen.findByRole('region', { name: 'Active journey' })
-  expect(history.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(history.closest('details')).not.toHaveAttribute('open')
+  expect(screen.queryByRole('region', { name: 'Active journey' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Journey controls')).not.toBeInTheDocument()
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'what is my next step' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  const answer = screen.getByText(/Continue at the current stop in your journey card/)
-  expect(screen.getByLabelText('Journey controls')).toContainElement(active)
+  const answer = screen.getByText(/Continue at the current stop in Plan/)
   expect(screen.getByLabelText('Chat messages')).toContainElement(answer)
-  expect(screen.getByLabelText('Chat messages')).not.toContainElement(active)
   expect(fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:3000/api/ai/chat')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
+  expect(screen.getByLabelText('Journey progress')).toHaveTextContent('0 of 1 complete')
+  expect(screen.getByLabelText('Journey actions for Museum')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Guide' }))
+  expect(screen.queryByRole('region', { name: 'Active journey' })).not.toBeInTheDocument()
+  expect(fetchMock.mock.calls.filter(([url, options]) => url.endsWith('/journey') && options?.method === 'POST')).toHaveLength(1)
 })
 
 it('keeps an unsaved manual stop draft while switching Guide, Plan, and Map', async () => {
@@ -618,4 +627,28 @@ it('keeps an unsaved manual stop draft while switching Guide, Plan, and Map', as
   expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Keep this museum draft')
   expect(screen.getByRole('region', { name: 'Trip itinerary' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Open trip' })).not.toBeInTheDocument()
+})
+
+it.each([false, true])('answers general city questions without requiring a journey or venue arrival (active=%s)', async active => {
+ const stop = { id: 'stop-a', title: 'Giacomo Arengario', position: 0, start_time: '08:00', duration_minutes: 60, is_fixed: false, place_latitude: null, place_longitude: null, external_place_id: null }
+ const trip = { id: 'trip-a', title: 'Milan trip', destination_name: 'Milan', destination_country: 'Italy', revision: 1 }
+ const fetchMock = jest.fn().mockImplementation(async (url: string) => ({ ok: true, json: async () => {
+  if (url.includes('/api/trips?page')) return { trips: [trip], hasMore: false }
+  if (url.endsWith('/itinerary')) return { trip, days: [{ id: 'day-a', date: '2026-11-01', day_number: 1, items: [stop] }] }
+  if (url.endsWith('/journey')) return { journey: active ? { day_id: 'day-a', current_item_id: stop.id, progress: {}, revision: 1, itinerary_revision: 1 } : null, itineraryChanged: false }
+  if (url.endsWith('/origin')) return { origin: null }
+  if (url.endsWith('/api/ai/chat')) return { reply: 'Milan is known for fashion, design, art and architecture.' }
+  return { favorites: [] }
+ } }))
+ global.fetch = fetchMock
+ render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
+ await screen.findByText(/Milan.*Day 1/)
+ await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/journey'))).toBe(true))
+ if (active) await screen.findByText(/On your journey/)
+ fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'why is milan famous' } })
+ fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+ expect(await screen.findByText('Milan is known for fashion, design, art and architecture.')).toBeInTheDocument()
+ expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/journey/guide'))).toBe(false)
+ expect(screen.queryByText(/About Giacomo/)).not.toBeInTheDocument()
+ expect(screen.queryByRole('group', { name: 'Day view' })).not.toBeInTheDocument()
 })

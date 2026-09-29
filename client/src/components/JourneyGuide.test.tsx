@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createRef } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
-import { JourneyGuide } from './JourneyGuide'
+import { JourneyGuide, type JourneyGuideHandle } from './JourneyGuide'
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
 const session = { user: { id: 'user' }, access_token: 'test' } as unknown as Session
 const state = { day_id: 'day', current_item_id: 'one', progress: {} as Record<string, string>, revision: 0, itinerary_revision: 3 }
@@ -138,4 +139,26 @@ it('explains missing browser audio support even for a source-limited reply', asy
   fireEvent.click(await screen.findByRole('button', { name: 'Explain this place' }))
   expect(await screen.findByText('Audio is unavailable in this browser. You can read the guide above.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Listen' })).not.toBeInTheDocument()
+})
+
+
+it('keeps a selected future stop as the context for explanation and follow-up questions without arrival', async () => {
+  const requests: { message: string; item_id?: string }[] = []
+  global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/guide')) {
+      requests.push(JSON.parse(String(options?.body)) as { message: string; item_id?: string })
+      return { ok: true, json: async () => ({ kind: 'explanation', item_id: 'two', name: 'Museum', explanation: 'A sourced museum explanation.', notice: [], grounded: true, sources: [] }) }
+    }
+    return { ok: true, json: async () => ({ journey: state, itineraryChanged: false }) }
+  })
+  const ref = createRef<JourneyGuideHandle>()
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><JourneyGuide ref={ref} session={session} tripId="trip" dayId="day" tripRevision={3} stops={stops} onActive={jest.fn()} onBusy={jest.fn()} /></QueryClientProvider>)
+  await screen.findByRole('heading', { name: 'Duomo' })
+  await act(async () => { await ref.current!.ask('Explain this place', 'two') })
+  expect(await screen.findByText('Asking about Museum')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Tell me more' }))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests.map(request => request.item_id)).toEqual(['two', 'two'])
+  expect(screen.getByRole('heading', { name: 'Duomo' })).toBeInTheDocument()
+  expect(requests.some(request => 'action' in request)).toBe(false)
 })

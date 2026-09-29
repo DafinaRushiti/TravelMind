@@ -24,3 +24,15 @@ it('keeps a fallback when no image is returned', async () => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ image: null }) })
   show(); expect(await screen.findByText('Photo unavailable')).toBeInTheDocument()
 })
+
+
+it('keeps thumbnail credits outside a stop summary and reuses the same photo request', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ image: { url: 'https://images.pexels.com/photo.jpg', alt: 'Thumbnail', credit: 'Author', sourceUrl: 'https://www.pexels.com/photo/1', creditUrl: 'https://www.pexels.com/@author', label: 'Destination inspiration' } }) })
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><details open><summary><PlacePhoto session={session} placeId="place-1" name="Museum" variant="thumbnail" className="size-12" />Museum</summary><PlacePhoto session={session} placeId="place-1" name="Museum" variant="credits" /></details></QueryClientProvider>)
+  const photo = await screen.findByAltText('Thumbnail')
+  expect(photo.closest('summary')).toBeInTheDocument()
+  expect(photo.closest('summary')).not.toContainElement(screen.getByText('Photo credits'))
+  fireEvent.click(screen.getByText('Photo credits'))
+  expect(screen.getByRole('link', { name: 'Author' })).toBeInTheDocument()
+  expect(global.fetch).toHaveBeenCalledTimes(1)
+})

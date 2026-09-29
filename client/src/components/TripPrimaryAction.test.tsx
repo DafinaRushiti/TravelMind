@@ -15,11 +15,11 @@ function mockJourney(journey: { current_item_id: string | null } | null, items =
 }
 it('starts an active trip even when its dates are not today', async () => {
   mockJourney(null); show()
-  expect(await screen.findByRole('link', { name: /Start journey/ })).toHaveAttribute('href', '/ai-guide?trip=trip&view=guide&day=day&journey=start')
+  expect(await screen.findByRole('link', { name: /Start journey/ })).toHaveAttribute('href', '/ai-guide?trip=trip&view=plan&day=day&journey=start')
 })
 it('continues the saved current stop of an active journey', async () => {
   mockJourney({ current_item_id: 'stop' }); show()
-  expect(await screen.findByRole('link', { name: /Continue journey/ })).toHaveAttribute('href', '/ai-guide?trip=trip&view=guide&day=day&journey=start')
+  expect(await screen.findByRole('link', { name: /Continue journey/ })).toHaveAttribute('href', '/ai-guide?trip=trip&view=plan&day=day&journey=start')
 })
 it('reviews a finished day without restarting it', async () => {
   mockJourney({ current_item_id: null }); show()

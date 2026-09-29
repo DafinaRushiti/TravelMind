@@ -1,3 +1,5 @@
+import { ItemScheduleError, previewItemSchedule, reviewedScheduleSchema, saveItemSchedule } from '../services/item-edit-schedule-service'
+import { RoutingProviderError } from '../services/routing-service'
 import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
@@ -70,6 +72,33 @@ itineraryRouter.put('/trip-items/:itemId', requireAuth, async (request, response
   const { expected_revision, ...fields } = body.data
   const { db } = response.locals.auth as AuthContext
   try { response.json({ item: await updateItem(db, itemId.data, expected_revision, fields) }) } catch (cause) { tripError(response, cause) }
+})
+const scheduleBody = itemFields.extend({ reviewed_schedule: reviewedScheduleSchema.optional() })
+itineraryRouter.post('/trip-items/:itemId/edit-preview', requireAuth, async (request, response) => {
+  const itemId = id.safeParse(request.params.itemId)
+  const body = itemFields.safeParse(request.body)
+  if (!itemId.success || !body.success) return sendError(response, 400, 'INVALID_ITEM', 'Itinerary item details are invalid.')
+  const { expected_revision, ...fields } = body.data
+  const { db, userId } = response.locals.auth as AuthContext
+  try { response.json(await previewItemSchedule(db, userId, itemId.data, expected_revision, fields)) }
+  catch (cause) {
+    if (cause instanceof ItemScheduleError) return sendError(response, 422, 'ITEM_SCHEDULE_CONFLICT', cause.message)
+    if (cause instanceof RoutingProviderError) return sendError(response, 503, 'WALKING_UNAVAILABLE', 'Walking time could not be checked. Try again; your saved itinerary is unchanged.')
+    tripError(response, cause)
+  }
+})
+itineraryRouter.put('/trip-items/:itemId/schedule', requireAuth, async (request, response) => {
+  const itemId = id.safeParse(request.params.itemId)
+  const body = scheduleBody.safeParse(request.body)
+  if (!itemId.success || !body.success) return sendError(response, 400, 'INVALID_ITEM', 'Review the schedule before saving.')
+  const { expected_revision, reviewed_schedule, ...fields } = body.data
+  const { db, userId } = response.locals.auth as AuthContext
+  try { response.json(await saveItemSchedule(db, userId, itemId.data, expected_revision, fields, reviewed_schedule)) }
+  catch (cause) {
+    if (cause instanceof ItemScheduleError) return sendError(response, 422, 'ITEM_SCHEDULE_CONFLICT', cause.message)
+    if (cause instanceof RoutingProviderError) return sendError(response, 503, 'WALKING_UNAVAILABLE', 'Walking time could not be checked. Review again; your saved itinerary is unchanged.')
+    tripError(response, cause)
+  }
 })
 itineraryRouter.delete('/trip-items/:itemId', requireAuth, async (request, response) => {
   const itemId = id.safeParse(request.params.itemId)

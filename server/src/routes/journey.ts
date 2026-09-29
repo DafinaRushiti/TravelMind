@@ -41,14 +41,15 @@ journeyRouter.post(base + '/guide', async (request, response) => {
   const auth = response.locals.auth as AuthContext
   let owned
   try { owned = await readJourney(auth.db, auth.userId, parsed.data.tripId, parsed.data.dayId) } catch (cause) { return tripError(response, cause) }
-  if (!owned.journey || owned.itineraryChanged) return sendError(response, 409, 'JOURNEY_REQUIRED', 'Start or resume this journey first.')
+  if (!input.data.item_id && (!owned.journey || owned.itineraryChanged)) return sendError(response, 409, 'JOURNEY_REQUIRED', 'Start or resume this journey first.')
   const arrival = /^(?:i(?:['’]m| am)|we(?:['’]re| are))\s+(?:now\s+)?(?:at|in|here at)\b/i.test(input.data.message)
-  if (arrival) {
+  if (arrival && !input.data.item_id) {
     const matches = resolveJourneyReference(input.data.message, owned.day.items).filter(item => !['visited', 'skipped'].includes(owned.journey?.progress[item.id] ?? ''))
     return response.json({ kind: 'arrival_choices', choices: matches.map(item => ({ id: item.id, name: item.title })), message: matches.length > 1 ? 'Which stop do you mean? Choose one to confirm your arrival.' : matches.length === 1 ? 'Confirm your arrival so I can guide you through this stop.' : 'I could not match that place to this day. Check the name or select the correct trip day.' })
   }
-  const stop = owned.day.items.find(item => item.id === owned.journey?.current_item_id)
-  if (!stop || (input.data.item_id && input.data.item_id !== stop.id) || owned.journey.progress[stop.id] !== 'arrived') return sendError(response, 409, 'ARRIVAL_REQUIRED', 'Confirm arrival at the current stop before asking its guide.')
+  const stop = owned.day.items.find(item => item.id === (input.data.item_id ?? owned.journey?.current_item_id))
+  if (input.data.item_id && !stop) return sendError(response, 404, 'STOP_NOT_FOUND', 'That stop is not in this trip day.')
+  if (!stop || (!input.data.item_id && owned.journey?.progress[stop.id] !== 'arrived')) return sendError(response, 409, 'ARRIVAL_REQUIRED', 'Confirm arrival at the current stop before asking its guide.')
   let reservation: string | undefined
   let success = false
   try {

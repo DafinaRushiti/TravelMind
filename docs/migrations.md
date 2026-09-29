@@ -81,3 +81,6 @@ Reference: [Supabase migration workflow](https://supabase.com/docs/guides/deploy
 ## Active saved-plan rollout (2026-09-28)
 
 20260928140000_active_saved_plan_additions.sql was the only pending linked-development migration. It replaces validation only, with no row changes or table/permission changes. Local real-token tests failed before it and passed after application: active journey progress, immutable existing visits, atomic two-day apply, owner denial, stale-snapshot rejection and repeat safety. The hosted push succeeded; the final dry run reports no pending migrations. This is database rollout evidence, not a hosted application deployment.
+
+
+`20260929100000_manual_schedule_edits.sql` is additive: two owner-scoped functions for atomic manual time edits; no table/data removal or policy changes. Hosted dry-run showed only this migration pending; it was applied to linked development Supabase on 2026-09-29. A real-user synthetic mapped-trip check passed atomic save, stale revision denial and fixed-conflict rollback, with fixture cleanup afterward.

@@ -20,7 +20,7 @@ describe('Mapbox destination search', () => {
       { id: 'city-1', name: 'Barcelona', country: 'Spain', longitude: 2.17, latitude: 41.39, provider: 'Mapbox' },
     ] })
     const url = fetchMock.mock.calls[0][0] as URL
-    expect(url.searchParams.get('types')).toBe('place')
+    expect(url.searchParams.get('types')).toBe('place,locality')
     expect(url.searchParams.get('limit')).toBe('5')
     expect(url.searchParams.get('autocomplete')).toBe('false')
   })
@@ -45,3 +45,26 @@ describe('Mapbox destination search', () => {
     await expect(resolveDestinationCenter('Barcelona', 'France')).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })
+
+it('finds a coastal locality in the requested country and excludes unrelated country matches', async () => {
+  process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [
+    { properties: { mapbox_id: 'dhermi', name: 'Dhermi', feature_type: 'locality', coordinates: { longitude: 19.63, latitude: 40.15 }, context: { country: { name: 'Albania' } } } },
+    { properties: { mapbox_id: 'thermi', name: 'Thermi', feature_type: 'place', coordinates: { longitude: 23, latitude: 40.54 }, context: { country: { name: 'Greece' } } } },
+  ] }) } as Response)
+  const result = await searchDestinations('Dhermi, Albania')
+  expect(result.destinations.map(place => place.id)).toEqual(['dhermi'])
+  const url = fetchMock.mock.calls[0][0] as URL
+  expect(url.searchParams.get('country')).toBe('al')
+  expect(url.searchParams.get('types')).toBe('place,locality')
+  jest.restoreAllMocks()
+})
+
+ it('uses a known saved stop to resolve duplicate Milan names without accepting distant or ambiguous locations', async () => {
+  process.env.MAPBOX_ACCESS_TOKEN = 'test-token'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [9.19, 12.17].map((longitude,index) => ({ properties: {mapbox_id: `milan-${index}`, name:'Milan',feature_type:'place',coordinates:{longitude,latitude:45.46},context:{country:{name:'Italy'}}} })) }) } as Response)
+  await expect(resolveDestinationCenter('Milan','Italy')).rejects.toMatchObject({code:'NOT_FOUND'})
+  expect(await resolveDestinationCenter('Milan','Italy',{longitude:9.19,latitude:45.46})).toEqual({longitude:9.19,latitude:45.46})
+  await expect(resolveDestinationCenter('Milan','Italy',{longitude:20,latitude:40})).rejects.toMatchObject({code:'NOT_FOUND'})
+  jest.restoreAllMocks()
+ })

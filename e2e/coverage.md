@@ -99,3 +99,23 @@ Latest QA-AI-03 evidence: final unfiltered role UI matrix 3/3; role wording matr
 ## QA-AI-06 invalid default schedule recovery
 
 Real signed-in Ibiza December 22-25 2026: destination/dates, surprise me, Balanced walking, four successful provider day previews, Review before saving, no trip writes. Two days use provisional recovery. Unit regressions cover shortened default visits, exact reserved times/durations, genuinely impossible reservations, untimed generated instructions, and written English/Albanian/German clock expressions. Automatic requests preserve original user time preferences separately from generated meal hints. Explicit-count flows still retain their existing limits; final route/walking review is not bypassed. Earlier intermediate runs reproduced schedule and concurrent-request failures; the final Ibiza report supersedes them for this scenario.
+
+QA-AI-07 destination corrections: focused service regression verifies locality support and wrong-country exclusion. Real AI/Mapbox runner verifies reported Albanian coastal-place corrections and related country/city/diacritic cases. Signed-in browser uses real planning/search/preview requests in both planning modes at 440px and asserts no Colombian Albania choices; no itinerary is generated or saved.
+
+QA-AI-08: scheduled single cafe at 08:00, ordinal day targeting and contextual delegation. Unit tests catch single-category/ordinal routing gaps; UI browser fixtures verify proposal review and no writes at 360/768/1440 px. Independent real-provider service check verifies one cafe at the requested time while retaining an existing visit and journey snapshot. Untimed discovery remains covered by AiGuidePage tests.
+
+QA-AI-09: stop/place/activity synonyms, unknown category clarification and follow-up request retention; scarce category pools produce explicit partial reviews without substitutions; empty pools ask for alternatives. Exact saved overlap regression covers 09:00 for 77 minutes versus 09:10. Recovery browser fixtures use mocked providers; separate service runner checks real AI wording and provider cafe verification.
+
+
+QA-AI-10 sparse new-trip coverage: Jest checks one verified place across three days, empty discovery, fixed dates, requested-role filtering and default alternatives. `live-sparse-trip.cjs` checks real Spille discovery and AI visit schedules without database writes. Latest sparse-flow browser smoke is still pending.
+
+
+QA-SCHEDULE-01: focused Jest covers cascade with walking, retained gaps/order, fixed/completed protection, earlier conflicts, midnight limits, final flexible stop and hours/minutes conversion. UI regression proves one-click save without extra review. item-schedule-browser.cjs covers responsive actual browser interactions with fixtures; live-item-schedule.cjs verifies real Supabase atomic mutation and Mapbox walking without modifying existing saved trips.
+
+
+2026-09-29 P13-T6/T7: overview-map.cjs passed at 360/768/1440 px with fixtures: overview counts/routes/outage retry, empty days, selected map stop and day, unsaved notes, journey progress, no duplicate List/Map controls, Guide visible on desktop, no writes. QA-AI-11 has React UI cases before/during journeys and a separate live OpenRouter city-scope evaluation. Hosted/device checks are not implied.
+
+
+QA-AI-12: repeated-category-clarification browser case passed phone/tablet/desktop using HTTP fixtures; latest answers retain Day 1 while another day is selected, reach exact review, and produce no writes. Separately, real AI/provider Milan restaurant recovery passed on one authorized saved trip. Reutlingen surprise/park recovery passed with synthetic itinerary data and real providers. Unit tests cover anchored duplicate-city resolution, parks, and exhausted discovery pages.
+
+QA-AI-13: actual local signed-in browser reproduced the Milan Day 1 and Day 2 failures, then both returned successful real-provider proposals after order-preserving recovery. Existing times/order were verified against the response; no apply request was made. Focused Jest coverage forces malformed AI schedules with final untimed existing stops and new sights/parks/shopping, checks real walking fitting through fixture legs and rejects an incompatible explicit time. This verifies proposal preparation, not a persistence or hosted deployment check.

@@ -269,3 +269,13 @@ it('recovers from invalid AI timing with a reviewable schedule for verified plac
   expect(fixed.find(item => item.placeId === 'geo-1')).toMatchObject({ startTime: '09:00', durationMinutes: 60 })
   expect(() => fallbackNewTripDay(places, { ...constraints, endTime: '09:00' }, [{ placeId: 'geo-1', startTime: '09:00', durationMinutes: 60 }])).toThrow()
 })
+
+it('keeps fixed and untimed stops in input order when recovering an active journey', () => {
+ const options=Array.from({length:4},(_,index)=>({...places[0],id:`ordered-${index}`}))
+ const fixed=[{placeId:options[0].id,startTime:'08:00',durationMinutes:60},{placeId:options[1].id,startTime:'11:15',durationMinutes:60}]
+ const constraints={pace:'full' as const,foodStop:false,maxWalkingKm:null,maxLegMeters:null,startTime:'06:00',endTime:'23:00'}
+ const result=fallbackNewTripDay(options,constraints,fixed,60,{preserveOrder:true})
+ expect(result.map(stop=>stop.placeId)).toEqual(options.map(place=>place.id))
+ expect(result.map(stop=>stop.startTime)).toEqual(['08:00','11:15','12:15','13:15'])
+ expect(()=>fallbackNewTripDay(options,constraints,[...fixed,{placeId:options[3].id,startTime:'08:30',durationMinutes:45}],60,{preserveOrder:true})).toThrow('INVALID_OUTPUT')
+})

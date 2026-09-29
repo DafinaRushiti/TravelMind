@@ -66,6 +66,9 @@ input {
   .workspace-picker::picker(select) {
     appearance: base-select;
   }
+  .workspace-picker {
+    align-items: center;
+  }
   .workspace-picker::picker(select) {
     width: anchor-size(width);
     min-width: 0;

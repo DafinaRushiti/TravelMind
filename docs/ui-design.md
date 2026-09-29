@@ -82,3 +82,14 @@ Journey keeps the current-stop photo visible at a bounded height, with attributi
 When an explanation appears, show its photo beside the newest answer so the reader can see both in the conversation. Keep one visible instance of the current photo. Changing the selected day retains Guide, Plan, or Map, and clears a stale Start Journey URL action. The Guide composer sends with Enter and inserts a line break with Shift+Enter.
 
 The active journey uses the same composer for fatigue, reported closures, and reduced-time requests. Show a compact exact proposal in the conversation, including removed stops and the remaining planned walking route; preserve completed and fixed stops until the user confirms. At an arrived stop, lead with a brief sourced explanation and show only source-backed visible features under “What to notice.” Keep a deeper answer, contextual questions, sources, and Listen nearby. An obscure stop may have no historical explanation; its verified place details and the reason for missing history remain readable.
+
+
+Phase 13 latest approved saved-trip journey: Plan uses expandable inline stop cards with 48px thumbnails, a compact completion summary, and no duplicate journey panel. The active stop opens automatically; Mark visited/Skip saves completion and opens the next stop, with advancement-only recovery after a partial failure. Completed stops can be reopened. Explain this place switches to Guide with the selected stop context retained for follow-up questions; asking never confirms arrival. Existing manual edits, photo/source attribution, route services and review/confirmation remain. These instructions supersede earlier separate-card/sheet and in-card-explanation wording.
+
+Guide panel follow-up: journey progress and arrival/visit/skip/directions controls are exclusive to Plan. Guide keeps selected-place conversation, sources, follow-up questions, and audio; no duplicate Your journey panel is shown.
+
+
+### Approved workspace navigation - 2026-09-29
+Keep the existing Guide, Plan and Map tabs. On desktop, keep Guide visible beside the selected Plan or Map panel; on smaller screens show the selected tab. Do not add a separate List/Map switch. Preserve day selection, selected place and unsaved editor values while changing views. Keep current map styling.
+
+T6 overview refinement (2026-09-29): compact single-column day rows with day/date/count, real walking summary, four 40px photo thumbnails and a +N remainder. Tap the row to open the day; photo-credit disclosures and route-retry controls stay outside that button. No T7 layout change is part of this refinement.

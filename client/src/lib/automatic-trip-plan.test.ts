@@ -39,3 +39,21 @@ it('preserves the time window and walking limits when expanding to five stops', 
   expect(day.allow_walking_review).toBe(true)
   expect(day.time_preferences).toBe(settings.preferences)
 })
+
+it('returns a helpful empty discovery result without attempting a day schedule', async () => {
+  request.mockClear()
+  request.mockResolvedValueOnce({ days: [], places: [], availability_notice: 'No verified places nearby. Try another area.' })
+  const result = await buildAutomaticTripPlan({} as Session, trip, ['surprise me'], 'balanced')
+  expect(result.plans).toEqual([])
+  expect(result.availability_notice).toContain('another area')
+  expect(request).toHaveBeenCalledTimes(1)
+})
+it('schedules a single verified sparse place and carries the partial-availability explanation', async () => {
+  request.mockClear()
+  request.mockResolvedValueOnce({ days: [{ date: trip.days[0].date, place_ids: ['one'] }], places: [{ id: 'one', name: 'Verified beach' }], availability_notice: 'Only one verified place; remaining dates have no stops.' })
+    .mockResolvedValueOnce({ preview: { day_date: trip.days[0].date, items: [{ place_id: 'one' }] } })
+  const result = await buildAutomaticTripPlan({} as Session, trip, ['surprise me'], 'balanced')
+  expect(result.places.map(place => place.id)).toEqual(['one'])
+  expect(result.plans).toHaveLength(1)
+  expect(result.availability_notice).toContain('Only one')
+})

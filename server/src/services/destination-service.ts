@@ -16,12 +16,17 @@ export class DestinationProviderError extends Error {
 
 export type DestinationCenter = { latitude: number; longitude: number }
 
-export async function resolveDestinationCenter(name: string, country: string | null): Promise<DestinationCenter> {
+export async function resolveDestinationCenter(name: string, country: string | null, knownLocation?: DestinationCenter): Promise<DestinationCenter> {
   const { destinations } = await searchDestinations(country ? `${name}, ${country}` : name)
   const normalize = (value: string) => value.trim().toLocaleLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   const matches = destinations.filter(value => normalize(value.name) === normalize(name) && (!country || (value.country && normalize(value.country) === normalize(country))))
-  if (matches.length !== 1) throw new DestinationProviderError('NOT_FOUND')
-  return { latitude: matches[0].latitude, longitude: matches[0].longitude }
+  // A saved, provider-backed stop disambiguates duplicate city names without guessing.
+  const located = knownLocation && matches.length > 1 ? matches.filter(value => {
+    const bounds = destinationBounds(knownLocation)
+    return value.latitude >= bounds.south && value.latitude <= bounds.north && value.longitude >= bounds.west && value.longitude <= bounds.east
+  }) : matches
+  if (located.length !== 1) throw new DestinationProviderError('NOT_FOUND')
+  return { latitude: located[0].latitude, longitude: located[0].longitude }
 }
 
 // A conservative city-area filter until trips store a verified geographic boundary.
@@ -31,12 +36,27 @@ export function destinationBounds(center: DestinationCenter) {
   return { south: Math.max(-90, center.latitude - latitudeDelta), north: Math.min(90, center.latitude + latitudeDelta), west: center.longitude - longitudeDelta, east: center.longitude + longitudeDelta }
 }
 
+const normalizeCountry = (value: string) => value.trim().toLocaleLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+// Use runtime country names rather than a growing list of destination-specific aliases.
+const countryCodes = new Map<string, string>()
+for (const language of ['en', 'sq', 'de']) {
+  const names = new Intl.DisplayNames([language], { type: 'region' })
+  for (let first = 65; first <= 90; first++) for (let second = 65; second <= 90; second++) {
+    const code = String.fromCharCode(first, second)
+    const name = names.of(code)
+    if (name && name !== code) countryCodes.set(normalizeCountry(name), code.toLowerCase())
+  }
+}
+
 export async function searchDestinations(query: string) {
   const key = process.env.MAPBOX_ACCESS_TOKEN
   if (!key) throw new DestinationProviderError('NOT_CONFIGURED')
   const url = new URL('https://api.mapbox.com/search/geocode/v6/forward')
   url.searchParams.set('q', query)
-  url.searchParams.set('types', 'place')
+  url.searchParams.set('types', 'place,locality')
+  url.searchParams.set('language', 'en')
+  const country = query.includes(',') ? countryCodes.get(normalizeCountry(query.split(',').at(-1)!)) : undefined
+  if (country) url.searchParams.set('country', country)
   url.searchParams.set('autocomplete', 'false')
   url.searchParams.set('limit', '5')
   url.searchParams.set('access_token', key)
@@ -45,7 +65,7 @@ export async function searchDestinations(query: string) {
     if (!response.ok) throw new DestinationProviderError('UNAVAILABLE')
     const parsed = responseSchema.safeParse(await response.json() as unknown)
     if (!parsed.success) throw new DestinationProviderError('UNAVAILABLE')
-    return { destinations: parsed.data.features.map(({ properties }) => ({
+    return { destinations: parsed.data.features.filter(({ properties }) => !country || (properties.context?.country?.name && countryCodes.get(normalizeCountry(properties.context.country.name)) === country)).map(({ properties }) => ({
       id: properties.mapbox_id, name: properties.name,
       country: properties.context?.country?.name ?? null,
       longitude: properties.coordinates.longitude, latitude: properties.coordinates.latitude,

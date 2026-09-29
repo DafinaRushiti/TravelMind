@@ -66,7 +66,8 @@ describe('trip details', () => {
     fireEvent.click(screen.getByText('Add or edit stops'))
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Sagrada Familia' } })
     fireEvent.change(screen.getByLabelText('Local start time'), { target: { value: '09:30' } })
-    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '90' } })
+    fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } })
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Book tickets' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add activity' }))
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
@@ -91,7 +92,7 @@ describe('trip details', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
-    expect(await screen.findByText(/1.2 km · 15 min via Mapbox/)).toBeInTheDocument()
+    expect((await screen.findAllByText(/1.2 km · 15 min via Mapbox/))[0]).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Maximum walking distance (km)'), { target: { value: '1' } })
     expect(screen.getByText(/exceeds your 1 km walking limit by 0.2 km/)).toBeInTheDocument()
     const viewButtons = screen.getAllByRole('button', { name: 'View on map' })
@@ -111,7 +112,7 @@ describe('trip details', () => {
     global.fetch = fetchMock
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText(/^Museum$/)).toBeInTheDocument()
-    fireEvent.click(within(screen.getByText(/^Museum$/).closest('li')!).getByRole('button', { name: 'Remove' }))
+    fireEvent.click(within(screen.getByText(/^Museum$/).closest('li')!).getByRole('button', { name: /Remove / }))
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls.some(([url, options]: [string, RequestInit | undefined]) => url.endsWith('/trip-items/item-a') && options?.method === 'DELETE')).toBe(false)
     confirm.mockRestore()
@@ -124,7 +125,41 @@ describe('trip details', () => {
         days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [] }, { id: 'day-b', date: '2026-10-02', day_number: 2, items: [] }],
       } }))
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/trips/trip-a?day=day-b']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
-    expect(await screen.findByRole('button', { name: 'Day 2 \u00b7 2 Oct 2026', pressed: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Day 2', pressed: true })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Plan with AI Guide' })).toHaveAttribute('href', '/ai-guide?trip=trip-a&day=day-b')
+    expect(screen.getByRole('group', { name: 'Itinerary section' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Trip days' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(screen.getByRole('button', { name: 'Overview', pressed: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Day 2' }))
+    expect(screen.getByRole('button', { name: 'Day 2', pressed: true })).toBeInTheDocument()
   })
+})
+
+it('automatically saves shifted later visits with one click and no extra confirmation', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
+  let saved = false
+  const stops = [
+    { id: 'item-a', title: 'Cafe', position: 0, start_time: '08:00', duration_minutes: 60, is_fixed: false },
+    { id: 'item-b', title: 'Sight', position: 1, start_time: '09:00', duration_minutes: 30, is_fixed: false },
+  ]
+  const fetchMock = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => ({ ok: true, status: 200, json: async () => {
+    if (url.endsWith('/edit-preview')) return { note: 'Mapbox walking included.', schedule: stops.map((stop, index) => ({ ...stop, previous_start_time: stop.start_time, start_time: index ? '10:18' : '09:00', duration_minutes: index ? 30 : 70 })) }
+    if (url.endsWith('/schedule') && options?.method === 'PUT') { saved = true; return { item: stops[0] } }
+    if (url.includes('/favorites')) return { favorites: [], hasMore: false }
+    if (url.endsWith('/origin')) return { origin: null }
+    return { trip: { id: 'trip-a', title: 'Test', destination_name: 'Vlore', destination_country: 'Albania', destination_timezone: 'Europe/Tirane', start_date: '2026-10-01', end_date: '2026-10-01', revision: saved ? 2 : 1 }, days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: stops.map((stop, index) => saved ? { ...stop, start_time: index ? '10:18' : '09:00', duration_minutes: index ? 30 : 70 } : stop) }] }
+  } }))
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/trips/trip-a']}><Routes><Route path="/trips/:tripId" element={<TripDetailsPage session={session} />} /></Routes></MemoryRouter></QueryClientProvider>)
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[0])
+  fireEvent.change(screen.getByLabelText('Local start time'), { target: { value: '09:00' } })
+  fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+  await waitFor(() => expect(saved).toBe(true))
+  await waitFor(() => expect(screen.getByText(/10:18.*30 min/)).toBeInTheDocument())
+  expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/edit-preview'))).toBe(false)
+  const save = fetchMock.mock.calls.find(([url]) => url.endsWith('/schedule'))
+  expect(JSON.parse(save![1].body)).toMatchObject({ duration_minutes: 70, start_time: '09:00', expected_revision: 1 })
 })
