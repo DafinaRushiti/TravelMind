@@ -12,6 +12,37 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const workspaceRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isWorkspace) return
+    const viewport = window.visualViewport
+    const shell = workspaceRef.current
+    const bodyOverflow = document.body.style.overflow
+    const rootOverflow = document.documentElement.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+    function fitWorkspace() {
+      if (!workspaceRef.current || (viewport && viewport.scale !== 1)) return
+      workspaceRef.current.style.height = `${viewport?.height ?? window.innerHeight}px`
+      workspaceRef.current.style.top = `${viewport?.offsetTop ?? 0}px`
+      workspaceRef.current.dataset.keyboardOpen = String(Boolean(viewport && window.innerHeight - viewport.height > 120))
+    }
+    fitWorkspace()
+    viewport?.addEventListener('resize', fitWorkspace)
+    viewport?.addEventListener('scroll', fitWorkspace)
+    window.addEventListener('resize', fitWorkspace)
+    return () => {
+      viewport?.removeEventListener('resize', fitWorkspace)
+      viewport?.removeEventListener('scroll', fitWorkspace)
+      window.removeEventListener('resize', fitWorkspace)
+      document.body.style.overflow = bodyOverflow
+      document.documentElement.style.overflow = rootOverflow
+      shell?.style.removeProperty('height')
+      shell?.style.removeProperty('top')
+      if (shell) delete shell.dataset.keyboardOpen
+    }
+  }, [isWorkspace])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -32,7 +63,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }, [menuOpen])
 
   return (
-    <div className={`flex min-w-0 bg-background text-slate-950 ${isWorkspace ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
+    <div ref={workspaceRef} className={`flex min-w-0 bg-background text-slate-950 ${isWorkspace ? 'fixed inset-x-0 top-0 h-dvh overflow-hidden' : 'min-h-screen'}`}>
       {menuOpen && <button type="button" className="fixed inset-0 z-30 bg-slate-950/35 md:hidden" aria-label="Close menu overlay" onClick={() => setMenuOpen(false)} />}
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} closeButtonRef={closeButtonRef} />
       <div className="flex min-w-0 flex-1 flex-col">

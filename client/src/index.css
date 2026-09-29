@@ -33,6 +33,17 @@ body {
   box-sizing: border-box;
 }
 
+/* Keep the message field reachable when a phone keyboard leaves little space.
+   Planning controls return as soon as the keyboard closes. */
+@media (max-width: 767px) {
+  [data-keyboard-open="true"] .guide-composer > :not(form) {
+    display: none;
+  }
+  [data-keyboard-open="true"] .guide-composer > form {
+    margin-top: 0;
+  }
+}
+
 button,
 input {
   font: inherit;

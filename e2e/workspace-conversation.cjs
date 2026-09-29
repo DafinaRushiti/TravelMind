@@ -12,8 +12,12 @@ async function run() {
   fs.mkdirSync(artifacts, { recursive: true })
   const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true })
   try {
-    for (const width of [360, 1440]) {
+    for (const width of [320, 390, 768, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 850 } })
+      await page.addInitScript(() => {
+        const viewport = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 })
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+      })
       const city = { id: 'city-milan', name: 'Milan', country: 'Italy', latitude: 45.46, longitude: 9.19, provider: 'Mapbox', timezone: 'Europe/Rome' }
       const days = Array.from({ length: 5 }, (_, i) => ({ date: `2028-09-${25 + i}`, day_number: i + 1 }))
       const places = days.map((_, i) => ({ id: `place-${i}`, name: `Verified stop ${i + 1}`, latitude: 45.46, longitude: 9.19, address: 'Milan', category: 'tourism', provider: 'Geoapify', attribution: 'Geoapify' }))
@@ -66,6 +70,30 @@ async function run() {
       assert.equal(await page.getByRole('textbox', { name: 'Brief destination' }).isVisible(), false)
       const composer = await page.getByRole('textbox', { name: 'Ask AI Guide' }).boundingBox()
       assert.ok(composer.y + composer.height <= 850)
+      const messages = page.getByLabel('Chat messages', { exact: true })
+      await messages.evaluate(element => { element.scrollTop = element.scrollHeight })
+      await page.evaluate(() => window.scrollTo(0, 500))
+      assert.equal(await page.evaluate(() => window.scrollY), 0, 'Only conversation scrolls, not document')
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'No horizontal overflow')
+      if (width < 768) {
+        await page.getByRole('textbox', { name: 'Ask AI Guide' }).focus()
+        await page.evaluate(() => {
+          Object.assign(visualViewport, { height: 380, offsetTop: 35 })
+          visualViewport.dispatchEvent(new Event('resize'))
+        })
+        const input = await page.getByRole('textbox', { name: 'Ask AI Guide' }).boundingBox()
+        const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()
+        const panel = await page.getByRole('region', { name: 'AI Guide conversation' }).boundingBox()
+        assert.ok(input.y + input.height <= 415 && input.y + input.height >= 340, `Composer follows keyboard viewport: ${JSON.stringify({ input, send, panel })}`)
+        assert.ok(send.x + send.width <= width && send.y + send.height <= 415, 'Send remains fully visible')
+        assert.ok(Math.abs(panel.y + panel.height - 407) <= 2, 'Chat fills viewport with only shell padding below')
+        assert.equal(await page.getByRole('textbox', { name: 'Ask AI Guide' }).evaluate(element => getComputedStyle(element).fontSize), '16px', 'Prevent iOS input zoom')
+        await page.screenshot({ path: path.join(artifacts, `conversation-keyboard-${width}.png`) })
+        await page.evaluate(() => {
+          Object.assign(visualViewport, { height: innerHeight, offsetTop: 0 })
+          visualViewport.dispatchEvent(new Event('resize'))
+        })
+      }
       await page.screenshot({ path: path.join(artifacts, `conversation-${width}.png`) })
       await page.getByRole('button', { name: 'Confirm and create trip' }).click()
       await page.getByText('Trip saved.', { exact: false }).waitFor()
