@@ -2,6 +2,19 @@
 
 ## Intended topology
 
+Deployment target selected on 2026-09-29: Vercel frontend and Render Free Docker backend, retaining hosted Supabase. Cloud Run instructions below remain an alternative.
+
+### Current hosted development deployment
+
+- Frontend: `https://travel-mind-blond.vercel.app`, Vercel project `travel-mind` in `dafina-s-projects`. Root `client`, Vite, Node 22, build `npm run build`, output `dist`, install `cd .. && npm ci` using the root lockfile.
+- Backend: `https://travelmind-api-3qsi.onrender.com`, Render service `travelmind-api` (`srv-dattt1ek1f9s739kr0jg`), Free plan in Frankfurt. Builds the root Dockerfile from GitHub `DafinaRushiti/TravelMind`, branch `main`; auto-deploy is enabled.
+- Vercel production/preview `VITE_API_URL` points to that Render origin. Supabase public configuration and the public Mapbox token are configured in Vercel. Private AI/place/photo provider keys are configured only on Render with the user's explicit authorization.
+- Backend `CLIENT_URL` allows only `https://travel-mind-blond.vercel.app`. Use this canonical origin for authenticated testing; other Vercel aliases and preview origins do not pass API CORS. `NODE_ENV=production`; the local unlimited-AI account override is not deployed.
+- Add `https://travel-mind-blond.vercel.app/login` and `/reset-password` to Supabase's redirect allowlist and set its Site URL to this origin. Add the frontend origin to Google's OAuth authorized JavaScript origins; its redirect URI stays the Supabase callback. Verify browser Mapbox token restrictions include the frontend origin.
+- These deployments use the existing hosted development Supabase project. Signed-in hosted travel-flow checks, actual Google callback verification, backup/restore evidence and remaining responsive/device checks are still release tasks. Render Free sleeps when inactive; allow for startup delay on the first request.
+
+Verified on 2026-09-29 for commit `0b2e578`: Render deployment `dep-dattt26k1f9s739kr350` is live and Vercel deployment `dpl_G5uYtxUHqaE99gUy7YcZvtCaLFWg` is READY. Frontend `/`, `/login`, and `/ai-guide` return the SPA with HTTP 200. A real headless Edge browser renders login and Continue with Google without page errors; its JavaScript bundle contains the Render API URL. Backend `/api/health` returns 200, unauthenticated `/api/trips` returns 401, authorized-origin bearer preflight returns 204 with the exact allowed origin, and an untrusted origin receives no CORS permission. This is deployment/basic authentication-boundary evidence, not a signed-in saved-trip or live Google login check.
+
 ```text
 Browser
    |

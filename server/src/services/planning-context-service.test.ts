@@ -41,6 +41,21 @@ it.each([
   } finally { jest.useRealTimers() }
 })
 
+it.each([
+  ['2 october to 3 october', '2026-10-02', '2026-10-03'],
+  ['01.10 to 2.10', '2026-10-01', '2026-10-02'],
+])('parses a date range without requiring the word from or an explicit year: %s', async (message, start, end) => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-29T12:00:00Z'))
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: null, end_date: null, selected_day: null, commitments: [] }) } }] }) } as Response)
+  try {
+    const result = await extractPlanningContext(message, { ...valid, start_date: null, end_date: null, selected_day: null, commitments: [] })
+    expect(result.context).toMatchObject({ start_date: start, end_date: end })
+    expect(result.questions).not.toContain('When does your trip start, and how many days will you be there?')
+  } finally { jest.useRealTimers() }
+})
+
 it.each(['September 25 to 31 2026', '31 September 2026', '2026-02-30', 'February 29 2026'])('asks about impossible input dates instead of silently correcting %s', async message => {
   const fetchMock = jest.spyOn(global, 'fetch')
   const result = await extractPlanningContext(message, valid)
@@ -145,16 +160,30 @@ it('does not return unvalidated provider output', async () => {
   await expect(extractPlanningContext('Paris')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
 })
 
-it('does not let the model invent a year missing from the message', async () => {
+it('defaults a missing trip year to the current year rather than trusting the model', async () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-29T12:00:00Z'))
   process.env.OPENROUTER_API_KEY = 'test-key'
   process.env.OPENROUTER_MODEL = 'test-model'
   jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(valid) } }] }) } as Response)
-  const preview = await extractPlanningContext('Paris October 2 to 6, Louvre on October 3')
-  expect(preview.context.start_date).toBeNull()
-  expect(preview.context.end_date).toBeNull()
-  expect(preview.context.selected_day).toBeNull()
-  expect(preview.context.commitments[0].date).toBeNull()
-  expect(preview.questions).toContain('When does your trip start, and how many days will you be there?')
+  try {
+    const preview = await extractPlanningContext('Paris from October 2 to October 6, Louvre on October 3')
+    expect(preview.context.start_date).toBe('2026-10-02')
+    expect(preview.context.end_date).toBe('2026-10-06')
+    expect(preview.context.selected_day).toBeNull()
+    expect(preview.context.commitments[0].date).toBeNull()
+    expect(preview.questions).not.toContain('When does your trip start, and how many days will you be there?')
+  } finally { jest.useRealTimers() }
+})
+
+it('keeps an omitted year in the current year even when that month and day have passed', async () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-29T12:00:00Z'))
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: null, end_date: null, selected_day: null, commitments: [] }) } }] }) } as Response)
+  try {
+    const result = await extractPlanningContext('Paris from 10 March to 12 March')
+    expect(result.context).toMatchObject({ start_date: '2026-03-10', end_date: '2026-03-12' })
+  } finally { jest.useRealTimers() }
 })
 
 it('infers an upcoming year and three sightseeing days while retaining five places per day', async () => {

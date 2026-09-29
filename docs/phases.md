@@ -223,8 +223,8 @@ P10-T5 acceptance includes the complete describe → choose → review route →
 
 Implement only explicitly selected items after the core system is stable.
 
-- [x] **P12-T1** Voice input or text-to-speech.
-  - Verified 2026-09-26: the confirmed-stop place guide offers Listen and Stop audio through browser speech synthesis, with a readable fallback when speech is unavailable. It now automatically prefers a known female English voice where installed and reads at a slightly slower pace. Voice availability and naturalness depend on the browser and device. The signed-in mobile/desktop journey invoked speech after a source-backed explanation. Voice input is outside this selected text-to-speech scope.
+- [x] **P12-T1** Voice input and text-to-speech in the Guide and active journey.
+  - Verified 2026-09-29: the Guide composer supports browser voice input in English, Albanian, and German; dictated text stays in the composer for review and explicit sending. Active-journey AI replies offer Read aloud/Stop reading through browser speech synthesis in the selected app language. The sourced place guide retains its existing Listen/Pause/Stop controls. Client voice regressions and production build pass. Recognition, microphone permissions, and available speech voices depend on the browser and device; real-device microphone checks remain part of P14-T9.
 - [ ] **P12-T2** Weather-aware recommendations.
 - [ ] **P12-T5** Other explicitly approved diploma enhancement.
 - [x] **P12-T6** Implement the selected conversational trip-creation flow in the unified Guide / Plan / Map workspace: accept dates and preferences, offer small verified place/schedule choices, support revisions, and save only through exact preview and explicit confirmation. Keep manual planning available. Explain suggestions using actual preference/place/route evidence and make the next action clear.

@@ -11,3 +11,8 @@ it('uses an English fallback when a preferred voice is unavailable', () => {
   expect(chooseGuideVoice([voice('French', 'fr-FR'), voice('English default', 'en-GB')])?.name).toBe('English default')
   expect(chooseGuideVoice([voice('French', 'fr-FR')])).toBeNull()
 })
+
+it('selects a voice matching the app language when one is available', () => {
+  expect(chooseGuideVoice([voice('English', 'en-US'), voice('Deutsch', 'de-DE')], 'de')?.name).toBe('Deutsch')
+  expect(chooseGuideVoice([voice('Albanian', 'sq-AL')], 'sq')?.name).toBe('Albanian')
+})

@@ -7,6 +7,7 @@ import { NewTripOriginPicker, type DraftOrigin } from '../components/NewTripOrig
 import { displayDate } from '../lib/presentation'
 import { JourneyGuide, type JourneyGuideHandle } from '../components/JourneyGuide'
 import { WalkingDirections } from '../components/WalkingDirections'
+import { ReadAloudButton, VoiceInputButton } from '../components/VoiceControls'
 import { TripDetailsPage } from './TripDetailsPage'
 import { MapPlaceCard } from '../components/MapPlaceCard'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react'
@@ -16,7 +17,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { AssistantReply } from '../components/AssistantReply'
 import { TripBrief, type TripBriefValue } from '../components/TripBrief'
-import { TripDestinationPreview, type VerifiedTripPreview } from '../components/TripDestinationPreview'
+import { isCountryName, TripDestinationPreview, type VerifiedTripPreview } from '../components/TripDestinationPreview'
 import { TripPlaceDiscovery, type DiscoveryPlace } from '../components/TripPlaceDiscovery'
 import { NewTripDayPreview, initialDayPlanSettings, reviseNewTripDayPreview, reviewNewTripDayPreview, type DayPlanPreview, type DayPlanSettings } from '../components/NewTripDayPreview'
 import { NewTripConfirmation } from '../components/NewTripConfirmation'
@@ -223,6 +224,7 @@ export function AiGuidePage({ session }: { session: Session }) {
     ...messages.map(message => ({ kind: 'message' as const, sequence: message.sequence ?? 0, message })),
   ].sort((left, right) => left.sequence - right.sequence)
   const [verifiedPreview, setVerifiedPreview] = useState<VerifiedTripPreview | null>(null)
+  const countryDestinationPending = Boolean(!tripId && tripBrief && isCountryName(tripBrief.destination) && !verifiedPreview)
   const [discoveryOptions, setDiscoveryOptions] = useState<DiscoveryPlace[]>([])
   const [aiPlaces, setAiPlaces] = useState<DiscoveryPlace[]>([])
   const [aiPlaceOffset, setAiPlaceOffset] = useState(0)
@@ -397,9 +399,8 @@ export function AiGuidePage({ session }: { session: Session }) {
       setTripBrief(next)
       if (next.destination && next.start_date && next.end_date && next.max_walking_km == null && (planningStyle === 'guided' || next.interests.length > 0 || autoPreferencesAnswered || awaitingAutoPreferences)) setWalkingChoicePending(true)
       else if (walkingChoicePending) setWalkingChoicePending(false)
-      setBriefTurns(previous => [...previous, { question: tripBrief ? requiredBriefQuestions[0] ?? (walkingChoicePending && verifiedPreview ? 'How much would you like to walk?' : 'Brief update') : 'Trip description', answer: message }])
+      setBriefTurns(previous => [...previous, { question: tripBrief ? countryDestinationPending ? t('countryNeedsCity').replace('{country}', tripBrief.destination ?? '') : requiredBriefQuestions[0] ?? (walkingChoicePending && verifiedPreview ? 'How much would you like to walk?' : 'Brief update') : 'Trip description', answer: message }])
       setBriefQuestions(result.questions)
-      if (next.start_date && next.end_date && next.duration_days && /\bfrom\b/i.test(message) && !/\b(?:19|20)\d{2}\b/.test(message)) setMessages(previous => [...previous, { role: 'assistant', content: `I’m planning ${next.duration_days} sightseeing days from ${next.start_date} through ${next.end_date}${next.stops_per_day ? `, aiming for ${next.stops_per_day} places each day` : ''}. If you meant nights or a different departure date, tell me and I’ll adjust it.` }])
       setDraft('')
       setView('guide')
     },
@@ -415,7 +416,7 @@ export function AiGuidePage({ session }: { session: Session }) {
       setIncludedPlaces(result.places)
       setDayPlans(result.plans)
       setNewDayPreview(null)
-      setComposerMode('revision')
+      setComposerMode(result.plans.length ? 'revision' : 'planning')
       setMessages(previous => [...previous, { role: 'assistant', content: result.plans.length === 0 ? (result.availability_notice ?? 'No verified places were found. Try another area.') : `${result.availability_notice ? result.availability_notice + ' ' : ''}I drafted ${result.plans.length} day${result.plans.length === 1 ? '' : 's'} using ${result.places.length} verified places. ${result.plans.some(plan => plan.reduced_for_walking) ? 'I included fewer sights on some days to fit the verified walking route and available time. ' : ''}${result.plans.some(plan => plan.provisional_schedule) ? 'Visit times are provisional; check them in Plan. ' : ''}${result.plans.some(plan => plan.schedule_review?.status === 'unverified') ? 'Some days need a walking review. The review card below shows the distances and your options. ' : ''} Review the stops and route in Plan. Tell me what to change for the selected day before saving.` }])
     },
   })
@@ -482,7 +483,7 @@ export function AiGuidePage({ session }: { session: Session }) {
       : `Okay, I closed those choices for Day ${currentDay?.day_number ?? ''}. Review the visit times and route in Plan, then start your journey when you are ready.` }])
   }
   function renderMessage(item: Message, index: number) {
-    return <div key={index} className={`max-w-[90%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed sm:max-w-[80%] ${item.role === 'user' ? 'ml-auto bg-sky-100 text-slate-900' : 'bg-slate-50 text-slate-800'}`}><span className="mb-1 block text-xs font-bold uppercase tracking-wide text-teal-800">{item.role === 'user' ? 'You' : 'AI Guide'}</span>{item.role === 'assistant' ? <AssistantReply content={item.content} /> : item.content}{item.clarificationTaskId === pendingTask?.id && pendingTask?.phase === 'clarifying' && <div className="mt-3 space-y-2"><p className="text-xs text-slate-600">Choose a type or type your answer below.</p><div className="flex flex-wrap gap-2" role="group" aria-label="Place type choices">{['Sight', 'Cafe', 'Food', 'Park', 'Shopping', 'Surprise me'].map(choice => <Button key={choice} type="button" variant="outline" size="sm" disabled={chat.isPending || savePreparedPlan.isPending} onClick={() => { send(undefined, choice.toLowerCase()); document.getElementById('ai-guide-message')?.focus() }}>{choice}</Button>)}<Button type="button" variant="ghost" size="sm" onClick={() => send(undefined, 'Cancel')}>Cancel request</Button></div></div>}</div>
+    return <div key={index} className={`max-w-[90%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed sm:max-w-[80%] ${item.role === 'user' ? 'ml-auto bg-sky-100 text-slate-900' : 'bg-slate-50 text-slate-800'}`}><span className="mb-1 block text-xs font-bold uppercase tracking-wide text-teal-800">{item.role === 'user' ? 'You' : 'AI Guide'}</span>{item.role === 'assistant' ? <AssistantReply content={item.content} /> : item.content}{journeyActive && item.role === 'assistant' && <ReadAloudButton text={item.content} language={language} />}{item.clarificationTaskId === pendingTask?.id && pendingTask?.phase === 'clarifying' && <div className="mt-3 space-y-2"><p className="text-xs text-slate-600">Choose a type or type your answer below.</p><div className="flex flex-wrap gap-2" role="group" aria-label="Place type choices">{['Sight', 'Cafe', 'Food', 'Park', 'Shopping', 'Surprise me'].map(choice => <Button key={choice} type="button" variant="outline" size="sm" disabled={chat.isPending || savePreparedPlan.isPending} onClick={() => { send(undefined, choice.toLowerCase()); document.getElementById('ai-guide-message')?.focus() }}>{choice}</Button>)}<Button type="button" variant="ghost" size="sm" onClick={() => send(undefined, 'Cancel')}>Cancel request</Button></div></div>}</div>
   }
   const replaceInGuide = useMutation({
     mutationFn: ({ current, settings, request, trip, excluded }: { current: DayPlanPreview; settings: DayPlanSettings; request: string; trip: VerifiedTripPreview; isFreshPreview: boolean; excluded: string[] }) => replaceTripPlace(session, trip, current, settings, request, excluded),
@@ -702,7 +703,12 @@ export function AiGuidePage({ session }: { session: Session }) {
       extractBrief.mutate(message)
       return
     }
-    if (!tripId && composerMode === 'revision' && (!revisionTarget || !verifiedPreview || message.length < 3)) return
+    if (!tripId && composerMode === 'revision' && (!revisionTarget || !verifiedPreview)) {
+      setComposerMode('planning')
+      extractBrief.mutate(message)
+      return
+    }
+    if (!tripId && composerMode === 'revision' && message.length < 3) return
     if (!tripId && composerMode === 'revision' && revisionTarget && verifiedPreview) {
       const requestedDay = requestedTripDay(message, verifiedPreview.days)
       const target = requestedDay.date ? dayPlans.find(plan => plan.day_date === requestedDay.date) ?? (newDayPreview?.day_date === requestedDay.date ? newDayPreview : null) : requestedDay.specified ? null : revisionTarget
@@ -722,6 +728,41 @@ export function AiGuidePage({ session }: { session: Session }) {
   }
 
   const focusedStart = !tripId && !tripBrief && !verifiedPreview && view === 'guide'
+  function selectTripDestination(destination: string) {
+    if (tripBrief && isCountryName(tripBrief.destination)) {
+      const countryQuestion = t('countryNeedsCity').replace('{country}', tripBrief.destination ?? '')
+      setBriefTurns(previous => previous.map(turn => turn.question === countryQuestion ? { ...turn, question: t('askDates') } : turn))
+    }
+    setTripBrief(previous => previous ? { ...previous, destination } : previous)
+  }
+  function startOver() {
+    if (!window.confirm(t('startOverConfirm'))) return
+    clearDiscovery()
+    setMessages([])
+    setBriefTurns([])
+    setTripBrief(null)
+    setBriefQuestions([])
+    setDraft('')
+    setComposerMode('planning')
+    setPlanningStyle('automatic')
+    setAutoPreferencesAnswered(false)
+    setWalkingChoicePending(false)
+    setOriginRequest('')
+    setSavedNotice('')
+    extractBrief.reset()
+    automaticPlan.reset()
+    reviseInGuide.reset()
+    replaceInGuide.reset()
+    replanDayInGuide.reset()
+    replanTripInGuide.reset()
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('trip'); next.delete('day'); next.delete('journey'); next.set('view', 'guide')
+      return next
+    }, { replace: true })
+    setView('guide')
+  }
+
   return <div className="mx-auto flex h-full min-h-0 min-w-0 max-w-[1560px] flex-col gap-2">
     <header className="sr-only"><div className="min-w-0"><h1 className="truncate text-lg font-bold tracking-tight text-slate-950 sm:text-xl">{selectedTrip?.title ?? verifiedPreview?.destination.name ?? 'Plan your next trip'}</h1><p className="text-xs text-slate-500">Your guide, itinerary, and route in one place</p></div><span className="shrink-0 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">{tripId ? 'Saved trip' : 'Planning'}</span></header>
     {!tripId && <p role="status" className="sr-only">Next: {!tripBrief ? 'describe your trip' : requiredBriefQuestions.length ? 'answer the next question' : !verifiedPreview ? 'checking your destination and dates' : planningStyle === 'automatic' && automaticPlan.isPending ? 'AI is drafting your trip' : !includedPlaces.length ? planningStyle === 'automatic' ? automaticPlan.isError ? 'retry the draft or adjust your preferences' : 'preparing your itinerary' : 'choose places in Guide' : !dayPlans.length ? 'build your day plan' : 'review your itinerary and prepare exact confirmation in Guide'}.</p>}
@@ -747,14 +788,21 @@ export function AiGuidePage({ session }: { session: Session }) {
     </div>
     <div className={`grid w-full min-h-0 min-w-0 flex-1 gap-3 ${focusedStart ? '' : view === 'guide' ? 'lg:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)]' : 'lg:grid-cols-[minmax(0,1.4fr)_minmax(19rem,1fr)]'}`}>
       <section className={`${view === 'guide' ? 'flex' : 'hidden lg:flex'} h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white`} aria-label="AI Guide conversation">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2"><div><h2 className="font-bold text-slate-950">{t('yourAiGuide')}</h2><p className="text-xs text-slate-600">{tripId && currentDay ? `${selectedTrip?.destination_name ?? t('yourTripPlan')} · Day ${currentDay.day_number} · ${journeyActive ? 'On your journey' : 'Editing itinerary'}` : t('guideSubtitle')}</p></div><span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">{t('aiGuide')}</span></div>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2"><div><h2 className="font-bold text-slate-950">{t('yourAiGuide')}</h2><p className="text-xs text-slate-600">{tripId && currentDay ? `${selectedTrip?.destination_name ?? t('yourTripPlan')} · Day ${currentDay.day_number} · ${journeyActive ? 'On your journey' : 'Editing itinerary'}` : t('guideSubtitle')}</p></div><div className="flex shrink-0 items-center gap-2">{!tripId && (messages.length > 0 || briefTurns.length > 0 || tripBrief || verifiedPreview) && <Button type="button" variant="outline" size="sm" onClick={startOver} disabled={extractBrief.isPending || automaticPlan.isPending}>{t('startOver')}</Button>}<span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">{t('aiGuide')}</span></div></div>
+        {!tripId && tripBrief && <div className="z-10 shrink-0 border-b border-slate-100 bg-white px-3 py-2">
+          <TripDestinationPreview automatic key={`${tripBrief.start_date}|${tripBrief.end_date}`} session={session} name={tripBrief.destination} start={tripBrief.start_date} end={tripBrief.end_date} onDestinationSelected={selectTripDestination} onVerified={value => { clearDiscovery(); setVerifiedPreview(value); setComposerMode(value && !requiredBriefQuestions.length ? 'question' : 'planning') }} />
+          {verifiedPreview && <details className="mt-2 rounded-xl border border-teal-100 bg-white p-3" ref={originDetailsRef} open={Boolean(originRequest) && !verifiedPreview.origin}>
+            <summary className="cursor-pointer text-sm font-semibold text-teal-900">{verifiedPreview.origin ? `Starting at ${verifiedPreview.origin.name}` : t('addHotel')}</summary>
+            <div className="mt-2"><NewTripOriginPicker key={`${verifiedPreview.destination.id}:${originRequest}`} session={session} trip={verifiedPreview} requestedPlace={originRequest} busy={automaticPlan.isPending || originReview.isPending} onChange={changeDraftOrigin} onConfirmed={() => { const details = originDetailsRef.current; if (details) { details.open = false; details.querySelector('summary')?.focus() } }} /></div>
+          </details>}
+        </div>}
         <div ref={conversationScroll} aria-label="Chat messages" className="min-h-0 flex-1 space-y-4 overscroll-contain overflow-y-auto bg-gradient-to-b from-white to-sky-50/40 p-4 sm:p-5" aria-live="polite">
           {tripId && <details className="rounded-xl border border-teal-100 bg-white p-3" open={Boolean(originRequest)}><summary className="cursor-pointer text-sm font-semibold text-teal-900">Starting place or hotel</summary><div className="mt-3"><TripOriginPicker session={session} tripId={tripId} tripRevision={itinerary.data?.trip.revision ?? selectedTrip?.revision ?? 0} requestedPlace={originRequest} /></div></details>}
           {!journeyActive && messages.length === 0 && briefTurns.length === 0 && <div className="rounded-xl bg-sky-50 p-5 text-slate-700"><h2 className="font-bold text-slate-950">{tripId ? `Plan your ${selectedTrip?.destination_name ?? 'trip'} day together` : 'What would you like to explore?'}</h2><p className="mt-2 text-sm">{tripId ? `Ask me to add a food stop, find a museum, or change the order of Day ${currentDay?.day_number ?? 1}. Nearby place choices appear here; Plan holds the detailed schedule.` : 'Describe your destination, dates, and interests to start a trip. You can also switch to general questions. This conversation stays in this tab.'}</p></div>}
           {aiPlaces.length > 0 && verifiedPreview && !tripId && planningStyle === 'guided' && <div className="rounded-xl border border-teal-200 bg-teal-50 p-3"><h2 className="font-semibold text-slate-950">Verified places near {verifiedPreview.destination.name}</h2><div className="mt-2 flex snap-x gap-2 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-3">{availableAiPlaces.slice(aiPlaceOffset, aiPlaceOffset + 3).map(place => <article key={place.id} className="min-w-[min(80vw,16rem)] snap-start rounded-lg bg-white p-2 text-sm sm:min-w-0"><PlacePhoto session={session} placeId={place.id} name={place.name} className="mb-2 h-20 rounded-lg" /><p className="font-semibold">{place.name}</p><p className="line-clamp-2 text-xs text-slate-600">{place.address ?? 'Address unavailable'}</p><p className="mt-1 text-xs text-teal-900">{placeSuggestionReason(place.category, tripBrief?.interests ?? [], verifiedPreview.destination.name)}</p><p className="text-xs text-slate-500">{place.attribution}</p><div className="mt-2 flex flex-wrap gap-1"><Button type="button" size="sm" variant={includedPlaces.some(item => item.id === place.id) ? 'secondary' : 'default'} disabled={includedPlaces.some(item => item.id === place.id)} onClick={() => { setNewDayPreview(null); setAiPlaceOffset(0); setIncludedPlaces(previous => [...previous, place]) }}>{includedPlaces.some(item => item.id === place.id) ? 'Included' : 'Include in preview'}</Button><Button type="button" size="sm" variant="outline" onClick={() => focusNewTripPlace(place.id)}>View on map</Button></div></article>)}</div>{availableAiPlaces.length > 3 && <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setAiPlaceOffset(current => current + 3 >= availableAiPlaces.length ? 0 : current + 3)}>Show another</Button>}</div>}
         {!tripId && <div className="space-y-3" aria-label="Trip brief conversation">{planningHistory.map(entry => entry.kind === 'brief'
             ? <div key={`brief-${entry.sequence}`} className="space-y-3">{!['Trip description', 'Brief update'].includes(entry.turn.question) && <p className="mr-auto max-w-[90%] rounded-2xl bg-slate-50 p-3 text-sm text-slate-800">{translatePlanningQuestion(entry.turn.question, t)}</p>}<p className="ml-auto max-w-[85%] rounded-2xl bg-sky-100 p-3 text-sm text-slate-900">{entry.turn.answer}</p></div>
-            : <div key={`message-${entry.sequence}`}>{renderMessage(entry.message, entry.sequence)}</div>)}{requiredBriefQuestions.length > 0 && <p className="mr-auto max-w-[90%] rounded-2xl bg-slate-50 p-3 text-sm text-slate-800" role="status">{translatePlanningQuestion(requiredBriefQuestions[0], t)}</p>}{extractBrief.isPending && <p role="status" className="text-sm text-slate-600">Thinking about your trip...</p>}{extractBrief.isError && <p role="alert" className="text-sm text-red-700">{extractBrief.error.message} Your message is ready to retry.</p>}</div>}
+            : <div key={`message-${entry.sequence}`}>{renderMessage(entry.message, entry.sequence)}</div>)}{requiredBriefQuestions.length > 0 && !countryDestinationPending && <p className="mr-auto max-w-[90%] rounded-2xl bg-slate-50 p-3 text-sm text-slate-800" role="status">{translatePlanningQuestion(requiredBriefQuestions[0], t)}</p>}{extractBrief.isPending && <p role="status" className="text-sm text-slate-600">Thinking about your trip...</p>}{extractBrief.isError && <p role="alert" className="text-sm text-red-700">{extractBrief.error.message} Your message is ready to retry.</p>}</div>}
           {tripId && journeyActive && journeyStartedAt !== null && journeyStartedAt > 0
             ? <details className="rounded-xl border border-slate-200 bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-teal-900">Planning history · {journeyStartedAt} messages</summary><div className="mt-3 space-y-3">{messages.slice(0, journeyStartedAt).map(renderMessage)}</div></details>
             : tripId ? messages.slice(0, journeyStartedAt ?? messages.length).map(renderMessage) : null}
@@ -780,10 +828,8 @@ export function AiGuidePage({ session }: { session: Session }) {
           {discoverSavedPlaces.isPending && <p role="status" className="rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Finding nearby verified places for this day…</p>}
           {discoverSavedPlaces.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{discoverSavedPlaces.error.message} Your trip is unchanged. The request is ready to retry.</p>}
           {!tripId && tripBrief && <>
-            <TripDestinationPreview automatic key={`${tripBrief.destination}|${tripBrief.start_date}|${tripBrief.end_date}`} session={session} name={tripBrief.destination} start={tripBrief.start_date} end={tripBrief.end_date} onVerified={value => { clearDiscovery(); setVerifiedPreview(value); setComposerMode(value && !requiredBriefQuestions.length ? 'question' : 'planning') }} />
             {verifiedPreview && walkingChoicePending && !requiredBriefQuestions.length && <div role="status" className="rounded-xl border border-teal-100 bg-teal-50 p-3 text-sm text-teal-950">How much would you like to walk?<div className="mt-2 flex flex-wrap gap-2">{([{ label: 'Less walking (2 km)', km: 2, pace: 'relaxed' }, { label: 'Balanced (4 km)', km: 4, pace: 'balanced' }, { label: 'More walking (6 km)', km: 6, pace: 'packed' }] as const).map(choice => <Button key={choice.km} type="button" onClick={() => { if (!tripBrief) return; setBriefTurns(previous => [...previous, { question: 'How much would you like to walk?', answer: choice.label }]); setTripBrief({ ...tripBrief, max_walking_km: choice.km, pace: choice.pace }); setWalkingChoicePending(false) }}>{choice.label}</Button>)}</div></div>}
             {verifiedPreview && planningStyle === 'guided' && <div className="space-y-2 rounded-xl border border-teal-100 bg-teal-50 p-3 text-sm"><p>{tripBrief.selected_day ? `Choosing places for Day ${verifiedPreview.days.find(day => day.date === tripBrief.selected_day)?.day_number ?? 1}. Selected places are not scheduled or saved yet. Open Plan to suggest a schedule for this day.` : 'Choose a day to plan. Pick places below, then open Plan to suggest their order and times. You can plan the other days afterward.'}</p><div role="group" aria-label="Choose a planning day" className="flex flex-wrap gap-2">{verifiedPreview.days.map(day => <Button key={day.date} type="button" size="sm" variant={tripBrief.selected_day === day.date ? 'secondary' : 'outline'} aria-pressed={tripBrief.selected_day === day.date} onClick={() => updateBrief({ ...tripBrief, selected_day: day.date })}>Day {day.day_number} · {displayDate(day.date)}</Button>)}</div><Button type="button" size="sm" variant="outline" onClick={() => setView('plan')}>Schedule selected places in Plan</Button></div>}
-            {verifiedPreview && <details className="rounded-xl border border-teal-100 bg-white p-3" ref={originDetailsRef} open={Boolean(originRequest) && !verifiedPreview.origin}><summary className="cursor-pointer text-sm font-semibold text-teal-900">{verifiedPreview.origin ? `Starting at ${verifiedPreview.origin.name}` : t('addHotel')}</summary><div className="mt-2"><NewTripOriginPicker key={`${verifiedPreview.destination.id}:${originRequest}`} session={session} trip={verifiedPreview} requestedPlace={originRequest} busy={automaticPlan.isPending || originReview.isPending} onChange={changeDraftOrigin} onConfirmed={() => { const details = originDetailsRef.current; if (details) { details.open = false; details.querySelector('summary')?.focus() } }} /></div></details>}
             {verifiedPreview && planningStyle === 'automatic' && <FixedCommitmentResolver brief={tripBrief} places={includedPlaces} choices={fixedChoices} session={session} trip={verifiedPreview} onInclude={place => setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place])} onChange={choices => { setFixedChoices(choices); setNewDayPreview(null); changeDayPlans([]) }} />}
             {verifiedPreview && planningStyle === 'guided' && <TripPlaceDiscovery key={verifiedPreview.destination.id} session={session} preview={verifiedPreview} included={includedPlaces} onInclude={place => { setNewDayPreview(null); setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place]) }} onView={place => focusNewTripPlace(place.id)} onOptions={setDiscoveryOptions} />}
             {verifiedPreview && dayPlans.length > 0 && !fixedPlansReady && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Resolve and schedule every fixed plan at its reported place and time before final review.</p>}
@@ -812,7 +858,7 @@ export function AiGuidePage({ session }: { session: Session }) {
           <Button type="button" variant={composerMode === 'question' ? 'secondary' : 'outline'} aria-pressed={composerMode === 'question'} disabled={journeyBusy || chat.isPending || extractBrief.isPending || reviseInGuide.isPending} onClick={() => setComposerMode('question')}>{verifiedPreview ? 'Find places or ask' : 'Ask a general question'}</Button>
           {revisionTarget && <Button type="button" variant={composerMode === 'revision' ? 'secondary' : 'outline'} aria-pressed={composerMode === 'revision'} disabled={journeyBusy || chat.isPending || extractBrief.isPending || reviseInGuide.isPending} onClick={() => setComposerMode('revision')}>Revise day plan</Button>}
         </div></details>}
-        <form onSubmit={send} className="flex min-w-0 items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2"><label className="sr-only" htmlFor="ai-guide-message">Ask AI Guide</label><textarea id="ai-guide-message" aria-describedby="ai-guide-composer-hint" className="h-12 min-h-12 w-0 min-w-0 flex-1 resize-none rounded-md border-0 bg-white p-3 text-base sm:resize-y sm:text-sm" placeholder={composerMode === 'revision' ? t('revisionPlaceholder') : t('askGuide')} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return; event.preventDefault(); const submit = event.currentTarget.form?.querySelector<HTMLButtonElement>('button[type="submit"]'); if (!submit?.disabled) send() }} maxLength={composerMode === 'revision' ? 1000 : 2000} disabled={recoveryBlocked || journeyBusy || addSavedPlace.isPending || chat.isPending || extractBrief.isPending || reviseInGuide.isPending || replaceInGuide.isPending || replanDayInGuide.isPending || replanTripInGuide.isPending} required /><Button type="submit" className="shrink-0 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={recoveryBlocked || journeyBusy || addSavedPlace.isPending || chat.isPending || extractBrief.isPending || reviseInGuide.isPending || replaceInGuide.isPending || replanDayInGuide.isPending || replanTripInGuide.isPending || (!tripId && !journeyActive && composerMode === 'revision' && (!revisionTarget || draft.trim().length < 3)) || !draft.trim()}>{t('send')}</Button></form><p id="ai-guide-composer-hint" className="text-[11px] text-slate-500">{t('composerHint')}</p>
+        <form onSubmit={send} className="flex min-w-0 items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2"><label className="sr-only" htmlFor="ai-guide-message">Ask AI Guide</label><textarea id="ai-guide-message" aria-describedby="ai-guide-composer-hint" className="h-12 min-h-12 w-0 min-w-0 flex-1 resize-none rounded-md border-0 bg-white p-3 text-base sm:resize-y sm:text-sm" placeholder={countryDestinationPending ? t('countryCityPlaceholder').replace('{country}', tripBrief?.destination ?? '') : composerMode === 'revision' ? t('revisionPlaceholder') : t('askGuide')} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return; event.preventDefault(); const submit = event.currentTarget.form?.querySelector<HTMLButtonElement>('button[type="submit"]'); if (!submit?.disabled) send() }} maxLength={composerMode === 'revision' ? 1000 : 2000} disabled={recoveryBlocked || journeyBusy || addSavedPlace.isPending || chat.isPending || extractBrief.isPending || reviseInGuide.isPending || replaceInGuide.isPending || replanDayInGuide.isPending || replanTripInGuide.isPending} required /><VoiceInputButton language={language} disabled={recoveryBlocked || journeyBusy || chat.isPending || extractBrief.isPending || reviseInGuide.isPending} onTranscript={transcript => setDraft(previous => `${previous.trimEnd()}${previous.trim() ? ' ' : ''}${transcript}`.slice(0, composerMode === 'revision' ? 1000 : 2000))} /><Button type="submit" className="shrink-0 bg-[#075b60] text-white hover:bg-[#074a4f]" disabled={recoveryBlocked || journeyBusy || addSavedPlace.isPending || chat.isPending || extractBrief.isPending || reviseInGuide.isPending || replaceInGuide.isPending || replanDayInGuide.isPending || replanTripInGuide.isPending || (!tripId && !journeyActive && composerMode === 'revision' && revisionTarget !== null && draft.trim().length < 3) || !draft.trim()}>{t('send')}</Button></form><p id="ai-guide-composer-hint" className="text-[11px] text-slate-500">{t('composerHint')}</p>
         </div>
       </section>
       <div className={`${focusedStart ? 'hidden' : view === 'guide' ? 'hidden lg:block' : 'block'} min-h-0 min-w-0 space-y-3 overflow-y-auto`}>
