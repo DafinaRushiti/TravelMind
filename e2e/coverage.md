@@ -119,3 +119,8 @@ QA-SCHEDULE-01: focused Jest covers cascade with walking, retained gaps/order, f
 QA-AI-12: repeated-category-clarification browser case passed phone/tablet/desktop using HTTP fixtures; latest answers retain Day 1 while another day is selected, reach exact review, and produce no writes. Separately, real AI/provider Milan restaurant recovery passed on one authorized saved trip. Reutlingen surprise/park recovery passed with synthetic itinerary data and real providers. Unit tests cover anchored duplicate-city resolution, parks, and exhausted discovery pages.
 
 QA-AI-13: actual local signed-in browser reproduced the Milan Day 1 and Day 2 failures, then both returned successful real-provider proposals after order-preserving recovery. Existing times/order were verified against the response; no apply request was made. Focused Jest coverage forces malformed AI schedules with final untimed existing stops and new sights/parks/shopping, checks real walking fitting through fixture legs and rejects an incompatible explicit time. This verifies proposal preparation, not a persistence or hosted deployment check.
+
+
+## Phase 14 screenshot inventory
+
+The current per-conversation inventory is docs/references/chat-regression-inventory.md. CHAT-01 replaces the misleading repeated-category fixture: one sight answer now leads to exactly one sightseeing fixture for Day 1, while Day 3 is selected, with no writes or repeated clarification. A backend contract checks one verified sightseeing role/category and preserved extraction context. These are mocked checks; historical representative live runs do not prove the exact latest screenshot sequence. Correction, cancellation, unrelated-question and repeated-request variants are explicit open P14-T2 cases.

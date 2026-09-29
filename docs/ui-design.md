@@ -93,3 +93,6 @@ Guide panel follow-up: journey progress and arrival/visit/skip/directions contro
 Keep the existing Guide, Plan and Map tabs. On desktop, keep Guide visible beside the selected Plan or Map panel; on smaller screens show the selected tab. Do not add a separate List/Map switch. Preserve day selection, selected place and unsaved editor values while changing views. Keep current map styling.
 
 T6 overview refinement (2026-09-29): compact single-column day rows with day/date/count, real walking summary, four 40px photo thumbnails and a +N remainder. Tap the row to open the day; photo-credit disclosures and route-retry controls stay outside that button. No T7 layout change is part of this refinement.
+
+
+Saved-day conversation feedback (P14-T4): render clarification questions as assistant turns with compact wrapping optional category choices and typed-answer support. Keep answered questions in history; remove their active controls after continuation or cancellation. Show the exact proposal after conversation turns, label it unsaved until confirmation, and return focus to the composer after a category choice. Finding, saving, acknowledged saved and retry states must not imply earlier success.

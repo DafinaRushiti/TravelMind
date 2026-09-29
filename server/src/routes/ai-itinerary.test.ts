@@ -72,3 +72,21 @@ it('never offers saved places from another city as AI itinerary candidates', asy
   expect(favoriteService.listFavorites).toHaveBeenCalledWith({}, 'user-a', 1, { latitude: 41.39, longitude: 2.17 })
   expect(generate).not.toHaveBeenCalled()
 })
+
+
+it('checks a saved-day proposal without reserving AI usage or applying changes', async () => {
+  const read = jest.spyOn(savedPlanService, 'getSavedPlanProposal').mockResolvedValue({ id: tripId, trip_id: tripId, base_revision: 1, status: 'applied', expires_at: '2099-01-01', applied_revision: 2, days: [] })
+  const apply = jest.spyOn(savedPlanService, 'applySavedPlanProposal')
+  const reserve = jest.spyOn(usageService, 'reserveAiUsage')
+  const result = await request(app).get(`/api/ai/itinerary/day-proposals/${tripId}`)
+  expect(result.status).toBe(200)
+  expect(result.body.proposal.status).toBe('applied')
+  expect(read).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-a' }), tripId)
+  expect(apply).not.toHaveBeenCalled(); expect(reserve).not.toHaveBeenCalled()
+})
+
+it('rejects invalid saved-day status IDs without reading storage', async () => {
+  const read = jest.spyOn(savedPlanService, 'getSavedPlanProposal')
+  expect((await request(app).get('/api/ai/itinerary/day-proposals/invalid')).status).toBe(400)
+  expect(read).not.toHaveBeenCalled()
+})

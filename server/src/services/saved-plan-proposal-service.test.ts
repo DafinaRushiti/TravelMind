@@ -1,4 +1,4 @@
-import { prepareSavedPlanProposal } from './saved-plan-proposal-service'
+import { prepareSavedPlanProposal, getSavedPlanProposal } from './saved-plan-proposal-service'
 import * as itinerary from './itinerary-service'
 import * as journey from './journey-service'
 import * as planning from './saved-day-planning-service'
@@ -30,5 +30,20 @@ it('does not store a partial multi-day proposal when a requested day cannot fit'
   jest.spyOn(journey, 'readJourney').mockResolvedValue({ journey: null } as never)
   jest.spyOn(planning, 'prepareSavedDayPlan').mockResolvedValueOnce({ base_revision: 4, items: [{ place_id: 'new-day2' }] } as never).mockRejectedValueOnce(new planning.SavedDayPlanningError('INFEASIBLE'))
   await expect(prepareSavedPlanProposal(auth, 'trip', ['day2', 'day3'], 'Add meals and coffee')).rejects.toMatchObject({ code: 'INFEASIBLE' })
+  expect(db.rpc).not.toHaveBeenCalled()
+})
+
+
+it.each([true, false])('reads only the owned saved-plan snapshot (found=%s) without applying', async found => {
+  const snapshot = { id: '00000000-0000-4000-8000-000000000001', trip_id: '00000000-0000-4000-8000-000000000002', base_revision: 4, status: 'applied', expires_at: '2027-01-01', applied_revision: 5, days: [] }
+  const query = { select: jest.fn(), eq: jest.fn(), maybeSingle: jest.fn().mockResolvedValue({ data: found ? snapshot : null, error: null }) }
+  query.select.mockReturnValue(query); query.eq.mockReturnValue(query)
+  const db = { from: jest.fn().mockReturnValue(query), rpc: jest.fn() }
+  const auth = { db, userId: 'owner' } as unknown as AuthContext
+  if (found) await expect(getSavedPlanProposal(auth, snapshot.id)).resolves.toEqual(snapshot)
+  else await expect(getSavedPlanProposal(auth, snapshot.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  expect(db.from).toHaveBeenCalledWith('ai_saved_plan_proposals')
+  expect(query.eq).toHaveBeenCalledWith('id', snapshot.id)
+  expect(query.eq).toHaveBeenCalledWith('user_id', 'owner')
   expect(db.rpc).not.toHaveBeenCalled()
 })

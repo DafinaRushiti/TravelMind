@@ -32,3 +32,10 @@ export async function prepareSavedPlanProposal(auth: AuthContext, tripId: string
 export async function applySavedPlanProposal(auth: AuthContext, proposalId: string) {
   return parseResult(await auth.db.rpc('apply_saved_plan_proposal', { p_proposal_id: proposalId }))
 }
+
+export async function getSavedPlanProposal(auth: AuthContext, proposalId: string) {
+  const result = await auth.db.from('ai_saved_plan_proposals').select('id,trip_id,base_revision,status,expires_at,applied_revision,days').eq('id', proposalId).eq('user_id', auth.userId).maybeSingle()
+  checkError(result.error)
+  if (!result.data) throw new TripServiceError('NOT_FOUND')
+  return proposalSchema.parse(result.data)
+}

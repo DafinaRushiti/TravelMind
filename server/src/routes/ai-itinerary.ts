@@ -11,7 +11,7 @@ import { getItinerary } from '../services/itinerary-service'
 import { generateItinerary, ItineraryGenerationError } from '../services/itinerary-generation-service'
 import { tripError } from './trips'
 import { prepareSavedDayPlan, SavedDayPlanningError } from '../services/saved-day-planning-service'
-import { prepareSavedPlanProposal, applySavedPlanProposal, SavedPlanProposalError } from '../services/saved-plan-proposal-service'
+import { prepareSavedPlanProposal, applySavedPlanProposal, getSavedPlanProposal, SavedPlanProposalError } from '../services/saved-plan-proposal-service'
 
 const id = z.string().uuid()
 const generateBody = z.object({ trip_id: id, day_id: id, preferences: z.string().trim().max(500).default('') }).strict()
@@ -56,6 +56,13 @@ aiItineraryRouter.post('/day-proposals', async (request, response) => {
     if (cause instanceof SavedPlanProposalError) return sendError(response, 409, 'SAVED_PLAN_INVALID', 'The trip or journey changed. Review the selected days and prepare a new proposal.')
     return tripError(response, cause)
   } finally { await finishAiUsage(auth.db, reservation, success).catch(() => console.error('AI usage finalization failed.')) }
+})
+
+aiItineraryRouter.get('/day-proposals/:id', async (request, response) => {
+  const parsed = id.safeParse(request.params.id)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_PROPOSAL_ID', 'Proposal ID is invalid.')
+  try { response.json({ proposal: await getSavedPlanProposal(response.locals.auth as AuthContext, parsed.data) }) }
+  catch (cause) { return tripError(response, cause) }
 })
 
 aiItineraryRouter.post('/day-proposals/:id/apply', async (request, response) => {

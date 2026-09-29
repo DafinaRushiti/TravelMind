@@ -197,3 +197,21 @@ it.each(['sight', 'park', 'shopping'] as const)('recovers an active journey with
  expect(result.items[0]).toMatchObject({role,place_id:newPlace.id,start_time:'13:25'})
  expect(result.schedule_review.status).toBe('feasible')
 })
+
+
+it('CHAT-01 prepares exactly one verified sight after the Day 1 clarification', async () => {
+  fixture()
+  const sight = candidates[1]
+  const response = (value: unknown) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(value) } }] }) }) as Response
+  jest.mocked(ai.fetchAiProvider).mockReset().mockResolvedValueOnce(response({ slots: [{ role: 'sight', time: null }] })).mockResolvedValue(response({ place_ids: [sight.id] }))
+  jest.mocked(places.searchPlaces).mockResolvedValue({ places: [sight], nextOffset: null } as never)
+  jest.mocked(schedule.generateNewTripDay).mockResolvedValue([{ placeId: sight.id, place: sight, startTime: '10:00', durationMinutes: 45 }])
+  jest.mocked(routing.walkingRoute).mockResolvedValue({ distanceMeters: 0, durationSeconds: 0, geometry: { type: 'LineString', coordinates: [] }, legs: [] })
+  const result = await prepareSavedDayPlan(auth, 'trip', 'day', 'i want to add a new place for day 1. Clarification: sight')
+  expect(result).toMatchObject({ day_id: 'day', saved: false, base_revision: 3 })
+  expect(result.items).toHaveLength(1)
+  expect(result.items[0]).toMatchObject({ place_id: sight.id, role: 'sight', category: 'tourism.sights' })
+  expect(places.searchPlaces).toHaveBeenCalledWith(21.16, 42.66, 'sights')
+  const extraction = JSON.parse(jest.mocked(ai.fetchAiProvider).mock.calls[0][0].body as string).messages
+  expect(JSON.parse(extraction[1].content)).toEqual({ request: 'sight', original_request: 'i want to add a new place for day 1.' })
+})

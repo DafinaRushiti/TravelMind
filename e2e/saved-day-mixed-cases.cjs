@@ -1,7 +1,7 @@
 // Desired outcomes for saved-day planning. Provider fixtures must not be mistaken
 // for successful live interpretation of these messages.
 module.exports = [
- {id:'repeated-category-clarification',responsive:true,message:'i want to add a new place for day 1',targetDay:1,initialDay:3,singleCoffee:true,sights:0,clarify:true,replies:['sight','surprise me','park']},
+ {id:'repeated-category-clarification',responsive:true,message:'i want to add a new place for day 1',targetDay:1,initialDay:3,singleSight:true,sights:1,clarify:true,replies:['sight'],expectedRoles:['sight'],regressionId:'CHAT-01'},
  { id:'unclear-stop',responsive:true,message:'Can we add a stop?',singleCoffee:true,sights:0,targetDay:2,coffeeTime:'08:00',clarify:true },
  { id:'partial-places',responsive:true,message:'Add three cafes to the second day',singleCoffee:true,sights:0,targetDay:2,partial:true },
 
