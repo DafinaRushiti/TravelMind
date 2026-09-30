@@ -64,7 +64,17 @@ export function validatePlanningContext(value: unknown): { context: PlanningCont
 
 const completionSchema = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().min(1).max(12000) }) })).min(1) })
 
+const ordinalDays = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth', 'twenty-first', 'twenty-second', 'twenty-third', 'twenty-fourth', 'twenty-fifth', 'twenty-sixth', 'twenty-seventh', 'twenty-eighth', 'twenty-ninth', 'thirtieth', 'thirty-first']
+
+function normalizeOrdinalDates(message: string) {
+  return message.replace(/\b(?:(?:twenty|thirty)[- ](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)\b/gi, word => {
+    const day = ordinalDays.indexOf(word.toLowerCase().replace(' ', '-')) + 1
+    return day ? String(day) : word
+  })
+}
+
 function statedDateRange(message: string, today = new Date()) {
+  message = normalizeOrdinalDates(message)
   const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
   const names = months.map(month => `${month}|${month.slice(0, 3)}`).join('|')
   const token = `(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${names})|(${names})\\s+(\\d{1,2})(?:st|nd|rd|th)?)`
@@ -108,6 +118,7 @@ function statedDateRange(message: string, today = new Date()) {
 }
 
 function inferredUpcomingStart(message: string, today = new Date()): string | null {
+  message = normalizeOrdinalDates(message)
   const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
   const names = months.map(month => `${month}|${month.slice(0, 3)}`).join('|')
   const match = new RegExp(`\\bfrom\\s+(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${names})|(${names})\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`, 'i').exec(message)

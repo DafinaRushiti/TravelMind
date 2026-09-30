@@ -199,6 +199,23 @@ it('keeps an omitted year in the current year even when that month and day have 
   } finally { jest.useRealTimers() }
 })
 
+it.each([
+  'I want to go from first October to 3rd October.',
+  'I want to go from October first to October third.',
+  'I want to go from twenty-first October to 23rd October.',
+])('recognizes spoken ordinal dates in a trip range: %s', async message => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-30T12:00:00Z'))
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, destination: 'Milan, Italy', start_date: null, end_date: null, selected_day: null, commitments: [] }) } }] }) } as Response)
+  try {
+    const previous = { ...valid, destination: 'Milan, Italy', start_date: null, end_date: null, selected_day: null, commitments: [] }
+    const result = await extractPlanningContext(message, previous)
+    expect(result.context).toMatchObject({ start_date: message.includes('twenty-first') ? '2026-10-21' : '2026-10-01', end_date: message.includes('twenty-first') ? '2026-10-23' : '2026-10-03' })
+    expect(result.questions).not.toContain('When does your trip start, and how many days will you be there?')
+  } finally { jest.useRealTimers() }
+})
+
 it('infers an upcoming year and three sightseeing days while retaining five places per day', async () => {
   jest.useFakeTimers().setSystemTime(new Date('2026-09-27T12:00:00Z'))
   process.env.OPENROUTER_API_KEY = 'test-key'
