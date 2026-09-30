@@ -110,6 +110,7 @@ export async function getPlaceDetails(placeId: string) {
   if (!details || !name) throw new PlaceProviderError('NOT_FOUND')
   return {
     external_place_id: placeId, name, latitude: details.lat, longitude: details.lon,
+    ...([details.name, details.name_international?.en, details.name_international?.de, details.name_international?.sq].some(value => value && value !== name) ? { alternateNames: [...new Set([details.name, details.name_international?.en, details.name_international?.de, details.name_international?.sq].filter((value): value is string => Boolean(value)))] } : {}),
     category: specificCategory(details.categories) ?? null, address: details.formatted ?? null,
   }
 }

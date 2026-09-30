@@ -257,6 +257,7 @@ const copy = {
   'Partial route: stops without coordinates are excluded.': { sq: 'Rrugë e pjesshme: ndalesat pa koordinata nuk përfshihen.', de: 'Teilroute: Stopps ohne Koordinaten fehlen.' },
   'No photo': { sq: 'Pa foto', de: 'Kein Foto' },
   'Photo credits': { sq: 'Burimet e fotove', de: 'Bildnachweise' },
+  'Photos': { sq: 'Fotot', de: 'Fotos' },
   'Travel inspiration photos; not verified as the exact venues.': { sq: 'Foto frymëzuese për udhëtim; nuk janë verifikuar si vendet e sakta.', de: 'Reiseinspiration; nicht als Fotos der genauen Orte bestätigt.' },
   'Trip itinerary preview': { sq: 'Parapamje e itinerarit', de: 'Vorschau des Reiseplans' },
   'Edit day, time, and suggested duration before preparing the exact confirmation. Changes clear the earlier walking route.': { sq: 'Ndrysho ditën, orën dhe kohëzgjatjen para konfirmimit të saktë. Ndryshimet pastrojnë rrugën e mëparshme.', de: 'Bearbeite Tag, Uhrzeit und vorgeschlagene Dauer vor der genauen Bestätigung. Änderungen setzen den bisherigen Fußweg zurück.' },

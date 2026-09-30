@@ -44,6 +44,8 @@ it.each([
 
 it.each([
   ['2 october to 3 october', '2026-10-02', '2026-10-03'],
+  ['I am going to visit Paris France on October 1 till October 3', '2026-10-01', '2026-10-03'],
+  ['October 1 till October 2', '2026-10-01', '2026-10-02'],
   ['01.10 to 2.10', '2026-10-01', '2026-10-02'],
   ['30.12 to 02.01.2027', '2026-12-30', '2027-01-02'],
   ['30 December to 2 January 2027', '2026-12-30', '2027-01-02'],

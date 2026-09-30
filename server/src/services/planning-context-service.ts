@@ -75,7 +75,7 @@ function statedDateRange(message: string, today = new Date()) {
     const startYear = start || (end ? end - crossesYear : today.getUTCFullYear() + (/\bnext year\b/i.test(message) ? 1 : 0))
     return { startYear, endYear: end || startYear + crossesYear }
   }
-  const numeric = /\b(?:from\s+)?(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+(?:to|through|until|-)\s+(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\b/i.exec(message)
+  const numeric = /\b(?:from\s+)?(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+(?:to|through|until|till|-)\s+(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\b/i.exec(message)
   if (numeric) {
     const startDay = Number(numeric[1]), startMonth = Number(numeric[2]), endDay = Number(numeric[4]), endMonth = Number(numeric[5])
     const { startYear, endYear } = years(startMonth, endMonth, numeric[3], numeric[6])
@@ -83,7 +83,7 @@ function statedDateRange(message: string, today = new Date()) {
     const start = format(startYear, startMonth, startDay), end = format(endYear, endMonth, endDay)
     return validDate(start) && validDate(end) ? { start, end } : null
   }
-  const withoutFrom = new RegExp(`\\b${token}(?:,?\\s+(\\d{4}))?\\s+(?:to|through|until|-)\\s+${token}(?:,?\\s+(\\d{4}))?\\b`, 'i').exec(message)
+  const withoutFrom = new RegExp(`\\b${token}(?:,?\\s+(\\d{4}))?\\s+(?:to|through|until|till|-)\\s+${token}(?:,?\\s+(\\d{4}))?\\b`, 'i').exec(message)
   if (withoutFrom) {
     const month = (name: string) => months.findIndex(value => value.startsWith(name.toLowerCase())) + 1
     const startMonth = month(withoutFrom[2] ?? withoutFrom[3]), endMonth = month(withoutFrom[7] ?? withoutFrom[8])
@@ -93,7 +93,7 @@ function statedDateRange(message: string, today = new Date()) {
     const start = format(startYear, startMonth, startDay), end = format(endYear, endMonth, endDay)
     return validDate(start) && validDate(end) ? { start, end } : null
   }
-  const match = new RegExp(`\\bfrom\\s+${token}(?:,?\\s+(\\d{4}))?\\s+(?:to|through|until|[-–])\\s+${token}(?:,?\\s+(\\d{4}))?\\b`, 'i').exec(message)
+  const match = new RegExp(`\\bfrom\\s+${token}(?:,?\\s+(\\d{4}))?\\s+(?:to|through|until|till|[-–])\\s+${token}(?:,?\\s+(\\d{4}))?\\b`, 'i').exec(message)
   if (!match) return null
   const month = (name: string) => months.findIndex(value => value.startsWith(name.toLowerCase())) + 1
   const startMonth = month(match[2] ?? match[3])
@@ -132,7 +132,7 @@ export function invalidStatedDate(message: string): string | null {
   }
   const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
   const names = months.map(month => `${month}|${month.slice(0, 3)}`).join('|')
-  const pattern = new RegExp(`\\b(${names})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:to|through|[-–])\\s*(\\d{1,2})(?:st|nd|rd|th)?)?(?:,?\\s+(\\d{4}))?\\b`, 'gi')
+  const pattern = new RegExp(`\\b(${names})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:to|through|until|till|[-–])\\s*(\\d{1,2})(?:st|nd|rd|th)?)?(?:,?\\s+(\\d{4}))?\\b`, 'gi')
   const reverse = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${names})(?:,?\\s+(\\d{4}))?\\b`, 'gi')
   const check = (name: string, day: string, year?: string) => {
     const month = months.findIndex(value => value.startsWith(name.toLowerCase())) + 1

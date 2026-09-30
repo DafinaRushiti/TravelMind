@@ -729,6 +729,8 @@ export function AiGuidePage({ session }: { session: Session }) {
   }
 
   const focusedStart = !tripId && !tripBrief && !verifiedPreview && view === 'guide'
+  const hasConversation = messages.length > 0 || briefTurns.length > 0
+  const planningChoices = <><div className="flex flex-wrap gap-2" role="group" aria-label={t('planningStyle')}><Button type="button" variant={planningStyle === 'automatic' ? 'secondary' : 'outline'} aria-pressed={planningStyle === 'automatic'} onClick={() => { automaticAttempt.current = ''; setPlanningStyle('automatic') }}>{t('planForMe')}</Button><Button type="button" variant={planningStyle === 'guided' ? 'secondary' : 'outline'} aria-pressed={planningStyle === 'guided'} onClick={() => setPlanningStyle('guided')}>{t('chooseWithMe')}</Button></div><p className="mt-1 text-xs text-slate-500">{planningStyle === 'automatic' ? t('automaticHint') : t('guidedHint')}</p></>
   function selectTripDestination(destination: string) {
     if (tripBrief && isCountryName(tripBrief.destination)) {
       const countryQuestion = t('countryNeedsCity').replace('{country}', tripBrief.destination ?? '')
@@ -853,7 +855,7 @@ export function AiGuidePage({ session }: { session: Session }) {
           {replanDayInGuide.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{replanDayInGuide.error.message} Your current preview is unchanged; your request is ready to retry.</p>}
         </div>
         <div className="guide-composer shrink-0 space-y-2 border-t border-slate-100 bg-white p-2 sm:p-3">
-        {!tripId && <div className="flex flex-wrap gap-2" role="group" aria-label={t('planningStyle')}><Button type="button" variant={planningStyle === 'automatic' ? 'secondary' : 'outline'} aria-pressed={planningStyle === 'automatic'} onClick={() => { automaticAttempt.current = ''; setPlanningStyle('automatic') }}>{t('planForMe')}</Button><Button type="button" variant={planningStyle === 'guided' ? 'secondary' : 'outline'} aria-pressed={planningStyle === 'guided'} onClick={() => setPlanningStyle('guided')}>{t('chooseWithMe')}</Button></div>}{!tripId && <p className="text-xs text-slate-500">{planningStyle === 'automatic' ? t('automaticHint') : t('guidedHint')}</p>}
+        {!tripId && (hasConversation ? <details className="text-xs text-slate-600"><summary className="cursor-pointer py-1">{t('planningStyle')}: {planningStyle === 'automatic' ? t('planForMe') : t('chooseWithMe')}</summary><div className="pt-2">{planningChoices}</div></details> : planningChoices)}
         {!tripId && <details className="text-xs text-slate-600"><summary className="cursor-pointer py-1">Conversation options</summary><div className="flex flex-wrap gap-2" role="group" aria-label="Conversation mode">
           <Button type="button" variant={composerMode === 'planning' ? 'secondary' : 'outline'} aria-pressed={composerMode === 'planning'} disabled={journeyBusy || chat.isPending || extractBrief.isPending || reviseInGuide.isPending} onClick={() => setComposerMode('planning')}>{tripBrief ? 'Update trip details' : 'Plan a trip'}</Button>
           <Button type="button" variant={composerMode === 'question' ? 'secondary' : 'outline'} aria-pressed={composerMode === 'question'} disabled={journeyBusy || chat.isPending || extractBrief.isPending || reviseInGuide.isPending} onClick={() => setComposerMode('question')}>{verifiedPreview ? 'Find places or ask' : 'Ask a general question'}</Button>

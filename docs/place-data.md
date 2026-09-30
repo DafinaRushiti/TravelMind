@@ -78,6 +78,12 @@ Journey cards again display the existing Pexels photo with its travel-inspiratio
 
 Pexels [recommends caching returned URLs for about 24 hours](https://help.pexels.com/hc/en-us/articles/900006470063-What-steps-can-I-take-to-avoid-hitting-the-rate-limit). The server now coalesces simultaneous requests and can share selected URL/credit metadata across instances in `pexels_photo_cache` when its migration and server-only service-role key are configured. No image binaries are copied; visible Pexels/photographer credit remains required. The older in-memory cache remains as a fallback. Hosted rollout and measured cross-instance results remain to verify.
 
+## Place-photo follow-up, 2026-09-30
+
+The user chose exact matched Commons imagery for individual stops and a neutral “No photo available” fallback. Trip/city covers still use credited Pexels destination inspiration. The restored place-photo path uses Geoapify's direct Commons link or its Wikidata entity link, checks Wikidata coordinates within 500 m, and validates Commons thumbnail, author, supported free license and source before display. This does not change the Geoapify place ID used to save stops.
+
+A fresh live sample of the first five Geoapify sights near central Paris and the first five near central Barcelona returned **0 matched photos out of 10**. The sampled Paris results included memorial plaques and statues; Barcelona included a square, a hotel, and lesser-known monuments. Named searches for Eiffel Tower, Louvre Museum and Sagrada Familia returned no exact English-name Geoapify match; local-name searches returned nearby but different subplaces. This sample demonstrates low coverage for ordinary discovery results, not that Commons lacks images of famous landmarks. Keep the fallback visible and do not claim broad exact-photo coverage. Source credits and license links are required for any image shown.
+
 
 ## Discovery pagination and long walking routes
 
@@ -99,3 +105,16 @@ Accepted publishers are a venue website from matched Geoapify details, reviewed 
 Live source and explanation checks on 2026-09-27 matched Aurora in Pristina, Sinan Pasha Mosque in Prizren and Brandenburg Gate in Berlin. Spontini in Milan lacked an accepted branch-specific result and retained saved-details fallback. Broad web retrieval improves coverage without promising that every stop has a reliable source. Provider server tools are beta; deployment needs working OpenRouter credits/settings and a restarted/redeployed backend.
 
 Provider contract: [OpenRouter web-search server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search).
+
+## Google photo cards, 2026-09-30
+
+The user approved Google within its free monthly allowances after the Commons sample returned 0/10. Full stop-photo cards now use the standard Places UI Kit with only media and attribution selected; Google also renders the place name and Maps action. This is the documented option compatible with Mapbox. Ordinary Place Photos API images are not copied into Mapbox cards, and the paid advanced UI Kit component is not used. Trip covers remain Pexels. Missing Google matches/widget failures fall back to Commons, then a neutral empty state. Tiny itinerary thumbnails remain Commons/fallback; opening a saved stop's Photos section loads the full card.
+
+Live checks with the existing local keys: Eiffel Tower, Louvre Museum, Sagrada Familia, Cercle Artistic de Sant Lluc and A Brasileira each returned ten available Google photo references. This is a selected five-venue sample, not a general coverage estimate. For the same ten nearby Geoapify sights used in the Commons comparison, the implemented conservative name/350 m matcher accepted 1/5 Paris and 2/5 Barcelona. Wrong ministries, a distant namesake street/school, and uncertain translated names were rejected. Broad exact-photo coverage is still not solved. The real Google gallery for Cercle Artistic de Sant Lluc rendered inside the app's Saved Places screen at 360/768/1440px without horizontal overflow; app authentication/data were fixtures, while the Google widget and photos were live. Screenshots are in ignored `e2e/.artifacts/google-saved-*.png`.
+
+Google keys remain local until deployment configuration is updated. Configure account quotas before production use; the process-local search guard is not a hard billing limit. Sources: [Places UI Kit with other maps](https://developers.google.com/maps/architecture/places-ui-kit-getting-started), [standard compact card](https://developers.google.com/maps/documentation/javascript/places-ui-kit/place-details), [pricing](https://developers.google.com/maps/billing-and-pricing/pricing), [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies).
+
+
+Photo fallback update (2026-09-30): user requested filled imagery everywhere. Full cards prefer matched Google photos, then Commons; the place image endpoint now falls back to explicitly labelled Pexels destination inspiration. Tiny thumbnails use the same Commons/Pexels fallback. Missing results, broken images and manual stops use a built-in decorative travel illustration, not a claimed venue photo. Google hosted configuration and billing limits remain pending.
+
+Google matching refinement (2026-09-30): provider-supplied original/alternate names now participate in matching, with one bounded original-name retry if the initial search produces no accepted candidate. Common landmark/local-name tokens are normalized (including Roman aqueduct and San Jose/Sant Josep); this is a limited vocabulary, not general translation. The 350 m distance limit, name similarity and ambiguity rejection remain. Focused place/matching regressions: 23 passed; server build passed. No database migration or deployment.

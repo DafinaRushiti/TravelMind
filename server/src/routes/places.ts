@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { requireAuth, type AuthContext } from '../middleware/auth'
 import { sendError } from '../middleware/errors'
 import { PlaceProviderError, searchNamedPlaces, searchPlaces } from '../services/place-service'
-import { getPexelsPlaceImage } from '../services/pexels-place-image-service'
+import { getPlacePhotoFallback } from '../services/place-photo-fallback-service'
+import { getGooglePhotoPlaceId } from '../services/google-place-photo-service'
 import { DestinationProviderError, resolveDestinationCenter } from '../services/destination-service'
 import { AiToolError, executeAiTool } from '../services/ai-tool-service'
 import { getTrip, TripServiceError } from '../services/trip-service'
@@ -75,10 +76,17 @@ placesRouter.post('/named', requireAuth, async (request, response) => {
     sendError(response, 502, 'PLACES_UNAVAILABLE', 'Named place search is temporarily unavailable.')
   }
 })
+placesRouter.get('/:id/google-photo', requireAuth, async (request, response) => {
+  const parsed = z.string().min(1).max(512).safeParse(request.params.id)
+  if (!parsed.success) return sendError(response, 400, 'INVALID_PLACE_ID', 'Place ID is invalid.')
+  response.set('Cache-Control', 'no-store')
+  try { response.json({ googlePlaceId: await getGooglePhotoPlaceId(parsed.data) }) }
+  catch { sendError(response, 502, 'PLACE_IMAGE_UNAVAILABLE', 'Place photos are temporarily unavailable.') }
+})
 placesRouter.get('/:id/image', requireAuth, async (request, response) => {
   const parsed = z.string().min(1).max(512).safeParse(request.params.id)
   if (!parsed.success) return sendError(response, 400, 'INVALID_PLACE_ID', 'Place ID is invalid.')
-  try { response.json({ image: await getPexelsPlaceImage(parsed.data) }) }
+  try { response.json({ image: await getPlacePhotoFallback(parsed.data) }) }
   catch (cause) {
     if (cause instanceof PlaceProviderError && cause.code === 'NOT_CONFIGURED') return sendError(response, 503, 'PLACES_NOT_CONFIGURED', 'Place images are not configured.')
     sendError(response, 502, 'PLACE_IMAGE_UNAVAILABLE', 'Place image is temporarily unavailable.')
