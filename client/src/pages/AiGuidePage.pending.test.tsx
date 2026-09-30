@@ -74,6 +74,20 @@ it('plans the explicitly requested empty day and retains count/category instruct
   expect(requests[0]).toMatchObject({ day_ids: ['day-1'], preferences: 'plan day 1 with 2 sights and a cafe' })
 })
 
+it('keeps empty-day planning and trip extension as distinct Guide requests', async () => {
+  const { requests } = setup()
+  await screen.findByRole('option', { name: /Day 3/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Plan this day' }))
+  expect(screen.getByRole('textbox', { name: 'Ask AI Guide' })).toHaveValue('Plan Day 3 with places for this date.')
+  expect(screen.getByLabelText('Guide context')).toHaveTextContent('Day 3')
+  expect(requests).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Guide to extend trip' }))
+  expect(screen.getByRole('textbox', { name: 'Ask AI Guide' })).toHaveValue('Extend my trip beyond its current end date.')
+  expect(requests).toHaveLength(0)
+})
+
 it('switches to an existing day without planning or creating anything', async () => {
   const { requests, fetchMock } = setup()
   await screen.findByRole('option', { name: /Day 3/ })

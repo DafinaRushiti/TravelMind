@@ -62,7 +62,7 @@ describe('trip details', () => {
     expect(await screen.findByText(/No days planned yet/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Add day date'), { target: { value: '2026-10-01' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add day' }))
-    expect(await screen.findByText(/No stops yet/)).toBeInTheDocument()
+    expect(await screen.findByText('This day has no stops yet.')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Add or edit stops'))
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Sagrada Familia' } })
     fireEvent.change(screen.getByLabelText('Local start time'), { target: { value: '09:30' } })

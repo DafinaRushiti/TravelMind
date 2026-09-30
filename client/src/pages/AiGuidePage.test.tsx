@@ -791,7 +791,7 @@ it.each([false, true])('answers general city questions without requiring a journ
  }
  global.fetch = fetchMock
  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/ai-guide?trip=trip-a&day=day-a']}><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
- await screen.findByText(/Milan.*Day 1/)
+ expect((await screen.findAllByText(/Milan.*Day 1/)).length).toBeGreaterThan(0)
  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/journey'))).toBe(true))
  if (active) await screen.findByText(/On your journey/)
  fireEvent.change(screen.getByRole('textbox', { name: 'Ask AI Guide' }), { target: { value: 'why is milan famous' } })

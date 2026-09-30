@@ -798,6 +798,21 @@ const copy = {
   'Choose a day in Plan': { sq: 'Zgjidh një ditë te Plani', de: 'Wähle einen Tag im Plan' },
   'Unsaved preview': { sq: 'Pamje paraprake e paruajtur', de: 'Ungespeicherte Vorschau' },
   'Destination map': { sq: 'Harta e destinacionit', de: 'Reisezielkarte' },
+  'This day has no stops yet.': { sq: 'Kjo ditë nuk ka ende ndalesa.', de: 'Dieser Tag hat noch keine Stopps.' },
+  'Plan this day within the trip dates. To add a later date, ask Guide to extend the trip.': { sq: 'Planifiko këtë ditë brenda datave të udhëtimit. Për të shtuar një datë më vonë, kërkoji Guide ta zgjasë udhëtimin.', de: 'Plane diesen Tag innerhalb der Reisedaten. Für ein späteres Datum bitte Guide, die Reise zu verlängern.' },
+  'Ask Guide to extend trip': { sq: 'Kërkoji Guide të zgjasë udhëtimin', de: 'Guide bitten, die Reise zu verlängern' },
+  'Ready to visit these stops?': { sq: 'Gati për të vizituar këto ndalesa?', de: 'Bereit, diese Stopps zu besuchen?' },
+  'Add a stop before starting this day.': { sq: 'Shto një ndalesë para se të nisësh këtë ditë.', de: 'Füge einen Stopp hinzu, bevor du diesen Tag startest.' },
+  'Start Journey saves progress for this day. Confirm arrival at each stop.': { sq: 'Nis udhëtimin ruan përparimin për këtë ditë. Konfirmo mbërritjen në çdo ndalesë.', de: 'Reise starten speichert den Fortschritt für diesen Tag. Bestätige die Ankunft an jedem Stopp.' },
+  'Guide context': { sq: 'Konteksti i Guide', de: 'Guide-Kontext' },
+  'Discussing': { sq: 'Po diskutohet', de: 'Im Gespräch' },
+  'Pending change': { sq: 'Ndryshim në pritje', de: 'Ausstehende Änderung' },
+  'Ready for review': { sq: 'Gati për shqyrtim', de: 'Bereit zur Prüfung' },
+  'Needs your answer': { sq: 'Pret përgjigjen tënde', de: 'Wartet auf deine Antwort' },
+  'Needs retry': { sq: 'Duhet provuar sërish', de: 'Erneut versuchen' },
+  'Preparing': { sq: 'Po përgatitet', de: 'Wird vorbereitet' },
+  'Unfinished save to check': { sq: 'Ruajtje e papërfunduar për t’u kontrolluar', de: 'Unvollständige Speicherung prüfen' },
+  'Check the saved status before continuing. The earlier preview may still need your confirmation.': { sq: 'Kontrollo statusin e ruajtjes para se të vazhdosh. Pamja e mëparshme mund të kërkojë ende konfirmimin tënd.', de: 'Prüfe vor dem Fortfahren den Speicherstatus. Die frühere Vorschau benötigt möglicherweise noch deine Bestätigung.' },
 } as const
 
 export type UiCopyKey = keyof typeof copy
