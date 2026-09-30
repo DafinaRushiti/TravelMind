@@ -3,6 +3,7 @@ import { useLanguage } from './language'
 // Copy shared by saved trips and journeys. Untranslated provider place names
 // are deliberately displayed as supplied by the provider.
 const copy = {
+  'Arrived': { sq: 'Ke mbërritur', de: 'Angekommen' },
   'Your guide, itinerary, and route in one place': { sq: 'Udhërrëfyesi, itinerari dhe rruga jote në një vend', de: 'Guide, Reiseplan und Route an einem Ort' },
   'Loading your trips…': { sq: 'Po ngarkohen udhëtimet…', de: 'Reisen werden geladen…' },
   'Trips could not load. General questions still work.': { sq: 'Udhëtimet nuk u ngarkuan. Pyetjet e përgjithshme vazhdojnë të funksionojnë.', de: 'Reisen konnten nicht geladen werden. Allgemeine Fragen funktionieren weiterhin.' },

@@ -52,6 +52,40 @@ input {
   font: inherit;
 }
 
+/* A single disclosure treatment keeps the compact itinerary easy to scan. */
+.trip-plan summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  list-style: none;
+}
+.trip-plan summary::-webkit-details-marker { display: none; }
+.trip-plan summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+  margin-right: 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.trip-plan details[open] > summary::after { transform: rotate(225deg); }
+.trip-plan .day-options[open] { grid-column: 1 / -1; }
+.trip-plan button[aria-pressed='true'] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+@media (max-width: 767px) {
+  .trip-plan button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+  }
+}
+
 :where(button, a, input, select, textarea, summary):focus-visible {
   outline: 3px solid #0d8290;
   outline-offset: 2px;

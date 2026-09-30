@@ -31,6 +31,7 @@ async function run() {
       await page.getByRole('button', { name: 'Send', exact: true }).click()
       await page.getByText(/Plan for me drafts all days/).waitFor()
       assert.equal(extracts, 0, 'Help must not be interpreted as a new trip')
+      await page.getByText('Planning style: Plan for me').click()
       await page.getByRole('button', { name: 'Choose with me', exact: true }).click()
       await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill('Paris for three days from 29 September 2026, sights and more walking')
       await page.getByRole('button', { name: 'Send', exact: true }).click()

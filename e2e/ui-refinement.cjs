@@ -88,9 +88,9 @@ async function run() {
     assert.ok(chat.width > viewTabs.width * .62, 'Desktop Guide gives the conversation most of the workspace')
    }
    assert.equal(await page.getByLabel('Chat messages').getByRole('button',{name:'Mark visited',exact:true}).count(),0)
-   await page.locator('article').filter({hasText:'Construction began in 1386.'}).getByLabel('Travel photo for Duomo di Milano').waitFor()
+   await page.locator('article').filter({hasText:'Construction began in 1386.'}).getByLabel('Photo for Duomo di Milano').waitFor()
    await page.getByRole('button',{name:'Tell me more',exact:true}).click();await page.getByText('The cathedral has Gothic architectural details.').waitFor();assert.equal(await page.getByText('Construction began in 1386.').count(),1)
-   await page.locator('article').filter({hasText:'The cathedral has Gothic architectural details.'}).getByLabel('Travel photo for Duomo di Milano').waitFor()
+   await page.locator('article').filter({hasText:'The cathedral has Gothic architectural details.'}).getByLabel('Photo for Duomo di Milano').waitFor()
    const chatPane=page.getByLabel('Chat messages')
    await page.waitForFunction(()=>{const el=document.querySelector('[aria-label="Chat messages"]');return el && el.scrollHeight-el.scrollTop-el.clientHeight<3})
    await chatPane.evaluate(el=>{el.scrollTop=0})
