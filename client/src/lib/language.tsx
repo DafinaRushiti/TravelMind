@@ -60,6 +60,7 @@ const translations = {
   },
 } as const
 
+
 export type TranslationKey = keyof typeof translations.en
 const planningQuestions: Record<string, TranslationKey> = {
   'Which city or destination are you visiting?': 'askDestination',
@@ -84,6 +85,8 @@ function initialLanguage(): Language {
   const stored = window.localStorage.getItem(storageKey)
   return stored === 'sq' || stored === 'de' ? stored : 'en'
 }
+
+export function currentLanguage(): Language { return initialLanguage() }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(initialLanguage)

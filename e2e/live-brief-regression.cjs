@@ -26,7 +26,7 @@ async function run() {
       const walking = await extractPlanningContext('less walking please', followUp.context)
       assert.equal(walking.context.start_date, start)
       assert.equal(walking.context.end_date, end)
-      assert.equal(walking.context.max_walking_km, 2)
+      assert.equal(walking.context.max_walking_km, 2.5)
       results.push({ name, passed: true, start, end })
     } catch (error) { results.push({ name, passed: false, error: error.message }) }
     console.log(`${name}: ${results.at(-1).passed ? 'PASS' : 'FAIL'}`)

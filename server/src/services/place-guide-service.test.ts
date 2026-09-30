@@ -72,3 +72,10 @@ it('does not present abstract facts as visible things to notice', async () => {
   jest.mocked(fetchAiProvider).mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ explanation: 'A cathedral in Milan.', notice: ['Construction took nearly six centuries.', 'Look at the stained glass windows.'], source_ids: [0] }) } }] }) } as Response)
   expect((await explainJourneyStop(stop, 'What should I notice?', [source])).notice).toEqual(['Look at the stained glass windows.'])
 })
+
+it('returns the requested language while validating visible notices against English source wording', async () => {
+  const source = { title: article.title, url: article.fullurl, extract: 'The cathedral has stained glass windows.', license: 'CC BY-SA' }
+  jest.mocked(fetchAiProvider).mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ explanation: 'Shiko dritaret me xham me ngjyra.', notice: ['Look at the stained glass windows.'], localized_notice: ['Shiko dritaret me xham me ngjyra.'], source_ids: [0] }) } }] }) } as Response)
+  expect((await explainJourneyStop(stop, 'Explain', [source], 'sq')).notice).toEqual(['Shiko dritaret me xham me ngjyra.'])
+  expect((await explainJourneyStop(stop, 'Explain', [], 'de')).explanation).toContain('keine verlässliche Quelle')
+})

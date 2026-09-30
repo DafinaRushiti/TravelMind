@@ -28,7 +28,7 @@ async function run() {
         let json = {}
         if (url.pathname === '/api/trips') json = { trips: [], hasMore: false }
         else if (url.pathname === '/api/favorites') json = { favorites: [], hasMore: false }
-        else if (url.pathname.endsWith('/planning-context')) json = { context: { destination: 'Prizren', start_date: dates[0], end_date: dates[2], interests: ['breakfast, dinner, coffee at 15:00 and sights'], pace: 'relaxed', stops_per_day: 7, max_walking_km: 2, commitments: [] }, questions: [] }
+        else if (url.pathname.endsWith('/planning-context')) json = { context: { destination: 'Prizren', start_date: dates[0], end_date: dates[2], interests: ['breakfast, dinner, coffee at 15:00 and sights'], pace: 'relaxed', stops_per_day: 7, max_walking_km: 2.5, commitments: [] }, questions: [] }
         else if (url.pathname.endsWith('/destinations/search')) json = { destinations: [city] }
         else if (url.pathname.endsWith('/trip-preview')) json = { destination: city, days: dates.map((date, index) => ({ date, day_number: index + 1 })), saved: false }
         else if (url.pathname.endsWith('/select-places')) {
@@ -38,10 +38,10 @@ async function run() {
         } else if (url.pathname.endsWith('/day-preview')) {
           previews.push(body)
           const day = dates.indexOf(body.day_date)
-          json = { preview: { destination: city, day_date: body.day_date, max_walking_km: body.constraints.maxWalkingKm, items: body.place_ids.map((id, index) => ({ ...places.find(place => place.id === id), place_id: id, start_time: times[index], duration_minutes: 45, duration_is_suggestion: true })), route: { distanceMeters: 2100 + day * 100, durationSeconds: 1800, geometry: { type: 'LineString', coordinates: [[20.739, 42.213], [20.74, 42.214]] } }, route_unavailable: false, saved: false } }
+          json = { preview: { destination: city, day_date: body.day_date, max_walking_km: body.constraints.maxWalkingKm, items: body.place_ids.map((id, index) => ({ ...places.find(place => place.id === id), place_id: id, start_time: times[index], duration_minutes: 45, duration_is_suggestion: true })), route: { distanceMeters: 2600 + day * 100, durationSeconds: 1800, geometry: { type: 'LineString', coordinates: [[20.739, 42.213], [20.74, 42.214]] } }, route_unavailable: false, saved: false } }
         } else if (url.pathname.endsWith('/multi-day-proposals')) {
           reviews.push(body)
-          if (reviews.length === 1) return route.fulfill({ status: 422, json: { error: { code: 'WALKING_LIMIT_UNVERIFIED', message: 'The checked route is now 2.4 km.', details: { day_date: dates[0], distance_meters: 2400 } } } })
+          if (reviews.length === 1) return route.fulfill({ status: 422, json: { error: { code: 'WALKING_LIMIT_UNVERIFIED', message: 'The checked route is now 2.9 km.', details: { day_date: dates[0], distance_meters: 2900 } } } })
           proposal = { id: '00000000-0000-4000-8000-000000000001', title: body.title, destination_name: city.name, destination_country: city.country, start_date: dates[0], end_date: dates[2], day_date: dates[0], expires_at: new Date(Date.now() + 600000).toISOString(), status: 'pending', trip_id: null, operations: [], multi_day_operations: body.days.flatMap(day => day.items.map(item => ({ dayDate: day.date, placeId: item.place_id, name: places.find(place => place.id === item.place_id).name, startTime: item.start_time, durationMinutes: item.duration_minutes }))) }
           json = { proposal }
         } else if (url.pathname.endsWith('/apply')) { saved = true; json = { proposal: { ...proposal, status: 'applied', trip_id: 'saved-trip' } } }
@@ -54,21 +54,21 @@ async function run() {
       await page.getByRole('heading', { name: 'Review before saving' }).waitFor()
       assert.equal(saved, false)
       assert.equal(selections[1].target_stops_per_day, 7)
-      assert.equal(selections[1].max_walking_km, 2)
+      assert.equal(selections[1].max_walking_km, 2.5)
       assert.equal(previews.length, 3)
       for (const preview of previews) {
         assert.equal(preview.place_ids.length, 7)
         assert.equal(preview.allow_fewer, false)
         assert.match(preview.preferences, /15:00/)
       }
-      for (let index = 0; index < dates.length; index++) await page.getByRole('button', { name: `Allow ${(2.1 + index * .1).toFixed(1)} km on ${dates[index]}`, exact: true }).click()
-      await page.getByRole('button', { name: `Allow 2.4 km on ${dates[0]}`, exact: true }).waitFor()
+      for (let index = 0; index < dates.length; index++) await page.getByRole('button', { name: `Allow ${(2.6 + index * .1).toFixed(1)} km on ${dates[index]}`, exact: true }).click()
+      await page.getByRole('button', { name: `Allow 2.9 km on ${dates[0]}`, exact: true }).waitFor()
       assert.equal(saved, false, 'Higher final distance requires new approval')
-      await page.getByRole('button', { name: `Allow 2.4 km on ${dates[0]}`, exact: true }).click()
+      await page.getByRole('button', { name: `Allow 2.9 km on ${dates[0]}`, exact: true }).click()
       await page.getByRole('button', { name: 'Prepare final review', exact: true }).click()
       const confirm = page.getByRole('button', { name: 'Confirm and create trip', exact: true })
       await confirm.waitFor()
-      assert.equal(reviews[1].days[0].max_walking_km, 2.4)
+      assert.equal(reviews[1].days[0].max_walking_km, 2.9)
       assert.equal(proposal.multi_day_operations.length, 21)
       for (const date of dates) assert.equal(proposal.multi_day_operations.find(stop => stop.dayDate === date && stop.name.includes('coffee')).startTime, '15:00')
       assert.equal(await page.getByRole('region', { name: 'Confirm new trip' }).locator('ol > li').count(), 21)

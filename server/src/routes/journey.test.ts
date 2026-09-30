@@ -27,6 +27,14 @@ it('reserves usage before paid web retrieval and finalizes a useful missing-sour
   expect(jest.mocked(usage.reserveAiUsage).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(web.retrieveWebGuideSources).mock.invocationCallOrder[0])
   expect(usage.finishAiUsage).toHaveBeenCalledWith({}, 'reservation', true)
 })
+it('uses the requested language for a missing-source answer and rejects unsupported languages', async () => {
+  jest.mocked(web.webGuideEnabled).mockReturnValue(false)
+  const german = await request(app).post(path).send({ message: 'Tell me about this place', language: 'de' })
+  expect(german.status).toBe(200)
+  expect(german.body.explanation).toContain('keine ausreichend passende Quelle')
+  expect(german.body.explanation).toContain('Aurora')
+  expect((await request(app).post(path).send({ message: 'Tell me about this place', language: 'fr' })).status).toBe(400)
+})
 it('does not call paid search when quota is exhausted or arrival is unconfirmed', async () => {
   jest.mocked(usage.reserveAiUsage).mockRejectedValue(new usage.AiUsageError('DAILY_LIMIT'))
   expect((await request(app).post(path).send({ message: 'History?' })).status).toBe(429)
@@ -39,7 +47,7 @@ it('uses web excerpts for a cited explanation and skips web search when Wikipedi
   jest.mocked(web.retrieveWebGuideSources).mockResolvedValue(sources)
   jest.spyOn(guide, 'explainJourneyStop').mockResolvedValue({ explanation: 'A local restaurant.', grounded: true, notice: [], sources })
   expect((await request(app).post(path).send({ message: 'Explain this place' })).body.grounded).toBe(true)
-  expect(guide.explainJourneyStop).toHaveBeenCalledWith(stop, 'Explain this place', sources)
+  expect(guide.explainJourneyStop).toHaveBeenCalledWith(stop, 'Explain this place', sources, 'en')
   jest.mocked(web.retrieveWebGuideSources).mockClear()
   jest.mocked(guide.retrieveGuideSources).mockResolvedValue(sources)
   expect((await request(app).post(path).send({ message: 'Explain this place' })).status).toBe(200)

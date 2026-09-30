@@ -84,6 +84,8 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       button.textContent = place.kind === 'origin-finish' ? 'S\u2691' : place.kind === 'origin' ? 'S' : place.kind === 'finish' ? '\u2691' : place.number !== undefined ? String(place.number) : numbered ? String(index + 1) : '?'
       button.style.fontWeight = '700'
       button.style.color = 'white'
+      // Keep nearby markers clickable when the selected place popup overlaps them.
+      button.style.zIndex = '1'
       button.setAttribute('aria-label', `${place.kind === 'origin-finish' ? 'Start and finish marker' : place.kind === 'origin' ? 'Start marker' : place.kind === 'finish' ? 'Finish marker' : 'Select'} ${place.name} on map`)
       button.addEventListener('click', event => { event.stopPropagation(); onSelect(place.id) })
       const marker = new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)

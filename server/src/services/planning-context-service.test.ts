@@ -28,6 +28,7 @@ it.each([
   ['from 30 october to 01 november this year', '2026-10-30', '2026-11-01'],
   ['from October 30 to November 1 this year', '2026-10-30', '2026-11-01'],
   ['from 30 December to 2 January this year', '2026-12-30', '2027-01-02'],
+  ['from 30 December to 2 January 2027', '2026-12-30', '2027-01-02'],
   ['from 10 March to 12 March next year', '2027-03-10', '2027-03-12'],
 ])('preserves a stated range without a numeric year: %s', async (message, start, end) => {
   jest.useFakeTimers().setSystemTime(new Date('2026-09-27T12:00:00Z'))
@@ -44,6 +45,8 @@ it.each([
 it.each([
   ['2 october to 3 october', '2026-10-02', '2026-10-03'],
   ['01.10 to 2.10', '2026-10-01', '2026-10-02'],
+  ['30.12 to 02.01.2027', '2026-12-30', '2027-01-02'],
+  ['30 December to 2 January 2027', '2026-12-30', '2027-01-02'],
 ])('parses a date range without requiring the word from or an explicit year: %s', async (message, start, end) => {
   jest.useFakeTimers().setSystemTime(new Date('2026-09-29T12:00:00Z'))
   process.env.OPENROUTER_API_KEY = 'test-key'
@@ -173,6 +176,14 @@ it('defaults a missing trip year to the current year rather than trusting the mo
     expect(preview.context.commitments[0].date).toBeNull()
     expect(preview.questions).not.toContain('When does your trip start, and how many days will you be there?')
   } finally { jest.useRealTimers() }
+})
+
+it.each([['less walking please', 2.5], ['walking up to 2 km', 2]])('distinguishes the relaxed preset from an exact walking limit: %s', async (message, limit) => {
+  process.env.OPENROUTER_API_KEY = 'test-key'
+  process.env.OPENROUTER_MODEL = 'test-model'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, max_walking_km: 4 }) } }] }) } as Response)
+  const result = await extractPlanningContext(message, valid)
+  expect(result.context.max_walking_km).toBe(limit)
 })
 
 it('keeps an omitted year in the current year even when that month and day have passed', async () => {

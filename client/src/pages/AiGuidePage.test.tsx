@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { Link, MemoryRouter } from 'react-router-dom'
@@ -9,7 +9,10 @@ jest.mock('../components/MapboxMap', () => ({ MapboxMap: ({ selectedId }: { sele
 const session = { access_token: 'test-token', user: { id: 'user-a' } } as unknown as Session
 const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis')
 const originalSpeechSynthesisUtterance = Object.getOwnPropertyDescriptor(global, 'SpeechSynthesisUtterance')
+const originalSpeechRecognition = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition')
 afterEach(() => {
+  if (originalSpeechRecognition) Object.defineProperty(window, 'SpeechRecognition', originalSpeechRecognition)
+  else Reflect.deleteProperty(window, 'SpeechRecognition')
   if (originalSpeechSynthesis) Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis)
   else Reflect.deleteProperty(window, 'speechSynthesis')
   if (originalSpeechSynthesisUtterance) Object.defineProperty(global, 'SpeechSynthesisUtterance', originalSpeechSynthesisUtterance)
@@ -19,6 +22,33 @@ afterEach(() => {
 function renderPage() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter><AiGuidePage session={session} /></MemoryRouter></QueryClientProvider>)
 }
+
+it('puts recognized speech in the editable composer without sending it', () => {
+  type ResultEvent = { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }
+  let recognition: { onresult: ((event: ResultEvent) => void) | null } | null = null
+  class Recognition {
+    lang = ''
+    interimResults = false
+    continuous = false
+    onresult: ((event: ResultEvent) => void) | null = null
+    onerror = null
+    onend = null
+    start() { recognition = this }
+    stop() {}
+    abort() {}
+  }
+  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition })
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ trips: [], favorites: [], hasMore: false }) })
+  renderPage()
+  const composer = screen.getByRole('textbox', { name: 'Ask AI Guide' })
+  fireEvent.click(screen.getByRole('button', { name: 'Speak' }))
+  act(() => recognition?.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Tell me about Paris' } }] }))
+  expect(composer).toHaveValue('Tell me about Paris')
+  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }))
+  expect(composer).toHaveValue('Tell me about Paris')
+  expect(screen.queryByText('Tell me about Paris', { selector: 'p' })).not.toBeInTheDocument()
+})
 
 it('keeps mixed help and planning turns in the order the traveler sent them', async () => {
   global.fetch = jest.fn().mockImplementation(async (url: string) => url.endsWith('/api/trips?page=1')

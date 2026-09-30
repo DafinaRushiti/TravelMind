@@ -36,6 +36,8 @@ async function run() {
       if (!scenario.singleCoffee && !scenario.singleSight) selected.find(place => place.id === 'dinner').start_time = scenario.dinnerTime ?? '19:00'
       selected.sort((a, b) => a.start_time.localeCompare(b.start_time))
       const page = await browser.newPage({ viewport: { width, height: 900 } })
+      // Keep "today" anchored to the fixture trip's second day across run dates.
+      await page.clock.install({ time: new Date('2026-09-29T12:00:00Z') })
       page.setDefaultTimeout(10000)
       const calls = []; const browserErrors = []; let writes = 0; let attempts = 0
       page.on('pageerror', error => browserErrors.push(error.message))

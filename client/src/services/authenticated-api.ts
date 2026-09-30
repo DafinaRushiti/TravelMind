@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { apiUrl } from '../lib/api'
+import { localizedApiError } from '../lib/localized-api-error'
 
 export class ApiRequestError extends Error {
   constructor(message: string, public readonly code?: string, public readonly details?: unknown) { super(message) }
@@ -20,7 +21,7 @@ export async function authenticatedRequest<T>(session: Session, path: string, op
       code = body.error?.code
       details = body.error?.details
     } catch { /* Keep the safe fallback. */ }
-    throw new ApiRequestError(message, code, details)
+    throw new ApiRequestError(localizedApiError(message, code), code, details)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }

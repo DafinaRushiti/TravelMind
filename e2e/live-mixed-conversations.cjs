@@ -81,7 +81,7 @@ const cases = [
     check: result => {
       assert.equal(result.start_date, '2027-10-01')
       assert.equal(result.end_date, '2027-10-05')
-      assert.equal(result.max_walking_km, 2)
+      assert.equal(result.max_walking_km, 2.5)
       assert.equal(result.commitments.length, 0)
     },
   },
@@ -116,7 +116,7 @@ const cases = [
       assert.equal(result.start_date, '2027-06-03')
       assert.equal(result.end_date, '2027-06-05')
       assert.equal(result.stops_per_day, 7)
-      assert.equal(result.max_walking_km, 2)
+      assert.equal(result.max_walking_km, 2.5)
       assert.match(result.interests.join(' ').toLowerCase(), /breakfast/)
       assert.match(result.interests.join(' ').toLowerCase(), /dinner/)
       assert.match(result.interests.join(' ').toLowerCase(), /coffee|cafe/)

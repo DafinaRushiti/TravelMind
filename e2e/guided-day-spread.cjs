@@ -23,7 +23,7 @@ async function run() {
         let json = {}
         if (url.pathname === '/api/trips') json = { trips: [], hasMore: false }
         else if (url.pathname === '/api/favorites') json = { favorites: [], hasMore: false }
-        else if (url.pathname.endsWith('/planning-context')) json = { context: { destination: 'Tokyo, Japan', start_date: dates[0], end_date: dates.at(-1), selected_day: null, interests: ['shopping'], pace: 'relaxed', max_walking_km: 2, commitments: [] }, questions: ['Which trip day would you like to plan first?'] }
+        else if (url.pathname.endsWith('/planning-context')) json = { context: { destination: 'Tokyo, Japan', start_date: dates[0], end_date: dates.at(-1), selected_day: null, interests: ['shopping'], pace: 'relaxed', max_walking_km: 2.5, commitments: [] }, questions: ['Which trip day would you like to plan first?'] }
         else if (url.pathname.endsWith('/destinations/search')) json = { destinations: [{ id: 'tokyo', name: 'Tokyo', country: 'Japan', latitude: 35.69, longitude: 139.69, provider: 'Mapbox' }] }
         else if (url.pathname.endsWith('/trip-preview')) json = { destination: { id: 'tokyo', name: 'Tokyo', country: 'Japan', latitude: 35.69, longitude: 139.69, timezone: 'Asia/Tokyo', provider: 'Mapbox' }, days: dates.map((date, index) => ({ date, day_number: index + 1 })), saved: false }
         else if (url.pathname === '/api/places/discover') json = { places }

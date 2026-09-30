@@ -94,3 +94,7 @@ Get-Content -Raw server/src/db-tests/trip-day-extension.sql | docker exec -i sup
 ```
 
 Fixtures run in a rolled-back transaction. With explicit user authorization, `20260929160000_trip_day_extension.sql` was applied to linked hosted development project `wrwnrvmvimmtpcryfrqt` on 2026-09-29. The preflight dry run listed only this migration; the push succeeded. The subsequent dry run reported `upToDate: true` with no pending migrations, and all 33 local/remote migration versions match. This confirms database rollout; hosted signed-in application checks, backups and application deployment remain P14-T13.
+
+## Database maintenance rollout (2026-09-30)
+
+`20260930010000_database_maintenance.sql` restricts the hosted RLS event-trigger handler grant if present, improves the journey SELECT policy, adds eight foreign-key indexes, and schedules seven-day-grace cleanup of expired pending AI proposals. Local `migration up` and lint passed; the job, policy, and indexes were verified. Hosted `db push --dry-run` listed only this migration before push. The push succeeded; a second dry run found no pending migrations. Hosted advisors no longer report the function grant, missing foreign-key indexes, or the journey-policy warning. Supabase Auth leaked-password protection is an Auth setting available only on Pro or higher, not a database migration.

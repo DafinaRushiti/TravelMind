@@ -20,10 +20,10 @@ type SpeechRecognitionLike = {
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }
 
 const speechLocale: Record<Language, string> = { en: 'en-US', sq: 'sq-AL', de: 'de-DE' }
-const voiceCopy: Record<Language, { speak: string; stopListening: string; listening: string; added: string; blocked: string; failed: string; couldNotStart: string; unavailable: string; read: string; stopReading: string; playbackError: string }> = {
-  en: { speak: 'Speak', stopListening: 'Stop listening', listening: 'Listening…', added: 'Voice input added. Review it, then press Send.', blocked: 'Microphone access was blocked. Allow it in your browser settings and try again.', failed: 'Voice input stopped. You can type your message instead.', couldNotStart: 'Could not start voice input. Check microphone access and try again.', unavailable: 'Voice input is not available in this browser.', read: 'Read aloud', stopReading: 'Stop reading', playbackError: 'Audio could not play. You can still read this message.' },
-  sq: { speak: 'Fol', stopListening: 'Ndalo dëgjimin', listening: 'Po dëgjoj…', added: 'Teksti u shtua. Kontrollojeni para se ta dërgoni.', blocked: 'Mikrofoni nuk u lejua. Aktivizojeni te cilësimet e shfletuesit dhe provoni sërish.', failed: 'Dëgjimi u ndal. Mund ta shkruani mesazhin.', couldNotStart: 'Dëgjimi nuk nisi. Kontrolloni mikrofonin dhe provoni sërish.', unavailable: 'Dëgjimi me zë nuk ofrohet në këtë shfletues.', read: 'Lexo me zë', stopReading: 'Ndalo leximin', playbackError: 'Audioja nuk u luajt. Mund ta lexoni mesazhin.' },
-  de: { speak: 'Sprechen', stopListening: 'Aufnahme beenden', listening: 'Ich höre zu…', added: 'Spracherkennung eingefügt. Prüfen Sie den Text vor dem Senden.', blocked: 'Mikrofonzugriff wurde blockiert. Erlauben Sie ihn in den Browsereinstellungen und versuchen Sie es erneut.', failed: 'Spracherkennung beendet. Sie können Ihre Nachricht auch tippen.', couldNotStart: 'Spracherkennung konnte nicht starten. Prüfen Sie den Mikrofonzugriff.', unavailable: 'Spracheingabe ist in diesem Browser nicht verfügbar.', read: 'Vorlesen', stopReading: 'Vorlesen stoppen', playbackError: 'Audio konnte nicht abgespielt werden. Sie können die Nachricht lesen.' },
+const voiceCopy: Record<Language, { speak: string; stopListening: string; blocked: string; serviceUnavailable: string; failed: string; couldNotStart: string; unavailable: string; read: string; stopReading: string; playbackError: string }> = {
+  en: { speak: 'Speak', stopListening: 'Stop listening', blocked: 'Microphone access was denied. Allow this site to use the microphone in your browser and phone settings, then try again.', serviceUnavailable: 'Speech recognition is unavailable or blocked in this browser. You can use keyboard dictation instead.', failed: 'Voice input stopped. You can type your message instead.', couldNotStart: 'Could not start voice input. Check microphone access and try again.', unavailable: 'Voice input is not available in this browser.', read: 'Read aloud', stopReading: 'Stop reading', playbackError: 'Audio could not play. You can still read this message.' },
+  sq: { speak: 'Fol', stopListening: 'Ndalo dëgjimin', blocked: 'Mikrofoni nuk u lejua. Lejojeni për këtë faqe te cilësimet e shfletuesit dhe telefonit, pastaj provoni sërish.', serviceUnavailable: 'Njohja e të folurit nuk ofrohet ose është bllokuar në këtë shfletues. Mund të përdorni diktimin e tastierës.', failed: 'Dëgjimi u ndal. Mund ta shkruani mesazhin.', couldNotStart: 'Dëgjimi nuk nisi. Kontrolloni mikrofonin dhe provoni sërish.', unavailable: 'Dëgjimi me zë nuk ofrohet në këtë shfletues.', read: 'Lexo me zë', stopReading: 'Ndalo leximin', playbackError: 'Audioja nuk u luajt. Mund ta lexoni mesazhin.' },
+  de: { speak: 'Sprechen', stopListening: 'Aufnahme beenden', blocked: 'Der Mikrofonzugriff wurde verweigert. Erlauben Sie ihn für diese Website im Browser und in den Telefoneinstellungen und versuchen Sie es erneut.', serviceUnavailable: 'Spracherkennung ist in diesem Browser nicht verfügbar oder blockiert. Sie können die Diktierfunktion der Tastatur verwenden.', failed: 'Spracherkennung beendet. Sie können Ihre Nachricht auch tippen.', couldNotStart: 'Spracherkennung konnte nicht starten. Prüfen Sie den Mikrofonzugriff.', unavailable: 'Spracheingabe ist in diesem Browser nicht verfügbar.', read: 'Vorlesen', stopReading: 'Vorlesen stoppen', playbackError: 'Audio konnte nicht abgespielt werden. Sie können die Nachricht lesen.' },
 }
 function recognitionConstructor(): SpeechWindow['SpeechRecognition'] | SpeechWindow['webkitSpeechRecognition'] {
   if (typeof window === 'undefined') return undefined
@@ -39,33 +39,38 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: {
   const Constructor = recognitionConstructor()
 
   useEffect(() => () => { recognition.current?.abort(); recognition.current = null }, [])
-  useEffect(() => { if (disabled && listening) { recognition.current?.stop(); setListening(false) } }, [disabled, listening])
+  useEffect(() => { if (disabled && listening) { recognition.current?.stop(); setListening(false); setStatus('') } }, [disabled, listening])
 
   function toggle() {
-    if (listening) { recognition.current?.stop(); setListening(false); setStatus(copy.added); return }
+    if (listening) { recognition.current?.stop(); setListening(false); setStatus(''); return }
     if (!Constructor) { setStatus(copy.unavailable); return }
     const active = new Constructor()
     active.lang = speechLocale[language]
     active.interimResults = false
     active.continuous = true
     active.onresult = event => {
+      if (recognition.current !== active) return
       const transcript = Array.from(event.results).slice(event.resultIndex).filter(result => result.isFinal).map(result => result[0].transcript.trim()).filter(Boolean).join(' ')
-      if (transcript) { onTranscript(transcript); setStatus(copy.added) }
+      if (transcript) onTranscript(transcript)
     }
     active.onerror = event => {
+      if (recognition.current !== active) return
       setListening(false)
-      setStatus(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? copy.blocked : copy.failed)
+      setStatus(event.error === 'not-allowed' ? copy.blocked : event.error === 'service-not-allowed' ? copy.serviceUnavailable : copy.failed)
     }
-    active.onend = () => { setListening(false); recognition.current = null }
+    active.onend = () => {
+      if (recognition.current !== active) return
+      setListening(false); recognition.current = null
+    }
     recognition.current = active
-    setStatus(copy.listening)
+    setStatus('')
     setListening(true)
-    try { active.start() } catch { recognition.current = null; setListening(false); setStatus(copy.couldNotStart) }
+    try { active.start() } catch { if (recognition.current === active) recognition.current = null; setListening(false); setStatus(copy.couldNotStart) }
   }
 
   return <div className="flex shrink-0 flex-col items-end gap-1">
-    <Button type="button" size={listening ? 'sm' : 'icon'} variant={listening ? 'secondary' : 'outline'} aria-label={listening ? copy.stopListening : copy.speak} aria-pressed={listening} title={listening ? copy.stopListening : copy.speak} disabled={disabled} onClick={toggle}>
-      {listening ? copy.stopListening : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></svg>}
+    <Button type="button" size="icon" variant={listening ? 'secondary' : 'outline'} className={listening ? 'ring-2 ring-teal-500 motion-safe:animate-pulse' : undefined} aria-label={listening ? copy.stopListening : copy.speak} aria-pressed={listening} title={listening ? copy.stopListening : copy.speak} disabled={disabled} onClick={toggle}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></svg>
     </Button>
     {status && <span role="status" className="max-w-48 text-right text-[10px] leading-tight text-slate-600">{status}</span>}
   </div>

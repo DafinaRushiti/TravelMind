@@ -81,6 +81,10 @@ async function run() {
           Object.assign(visualViewport, { height: 380, offsetTop: 35 })
           visualViewport.dispatchEvent(new Event('resize'))
         })
+        await page.waitForFunction(() => {
+          const input = document.getElementById('ai-guide-message')?.getBoundingClientRect()
+          return document.querySelector('[data-keyboard-open="true"]') && input && input.bottom <= 415
+        })
         const input = await page.getByRole('textbox', { name: 'Ask AI Guide' }).boundingBox()
         const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()
         const panel = await page.getByRole('region', { name: 'AI Guide conversation' }).boundingBox()

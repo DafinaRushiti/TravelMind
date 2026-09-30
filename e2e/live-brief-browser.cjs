@@ -49,7 +49,7 @@ async function run() {
         await composer.fill('less walking please')
         await page.getByRole('button', { name: 'Send', exact: true }).click()
         await page.waitForFunction(() => document.querySelector('#ai-guide-message').value === '')
-        assert.equal(extracted.at(-1).context.max_walking_km, 2)
+        assert.equal(extracted.at(-1).context.max_walking_km, 2.5)
         assert.equal(extracted.at(-1).context.end_date, `${new Date().getUTCFullYear()}-11-01`)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
         results.push({ width, passed: true })

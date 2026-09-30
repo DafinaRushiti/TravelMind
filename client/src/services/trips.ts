@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { apiUrl } from '../lib/api'
+import { localizedApiError } from '../lib/localized-api-error'
 
 export type TripStatus = 'draft' | 'upcoming' | 'active' | 'completed'
 
@@ -16,11 +17,13 @@ export async function tripRequest<T>(session: Session, path: string, options?: R
   })
   if (!response.ok) {
     let message = 'Could not complete the trip request. Please try again.'
+    let code: string | undefined
     try {
-      const body = await response.json() as { error?: { message?: string } }
+      const body = await response.json() as { error?: { message?: string; code?: string } }
       if (body.error?.message) message = body.error.message
+      code = body.error?.code
     } catch { /* Use the safe fallback above. */ }
-    throw new Error(message)
+    throw new Error(localizedApiError(message, code))
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }

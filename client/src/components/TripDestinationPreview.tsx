@@ -32,32 +32,42 @@ export function TripDestinationPreview({ session, name, start, end, onVerified, 
   const [searchOpen, setSearchOpen] = useState(true)
   const searched = useRef(false)
   const verificationStarted = useRef(false)
-  const userInitiatedSearch = useRef(false)
+  const searchGeneration = useRef(0)
+  const verifyGeneration = useRef(0)
+  const mounted = useRef(true)
   const previousName = useRef(name)
   const countryQuery = isCountryName(query)
   const search = useMutation({
-    mutationFn: (destinationQuery: string) => authenticatedRequest<{ destinations: City[] }>(session, `/api/destinations/search?q=${encodeURIComponent(destinationQuery)}`),
-    onSuccess: (result, destinationQuery) => {
+    mutationFn: ({ destinationQuery }: { destinationQuery: string; generation: number; updateBrief: boolean }) => authenticatedRequest<{ destinations: City[] }>(session, `/api/destinations/search?q=${encodeURIComponent(destinationQuery)}`),
+    onSuccess: (result, { destinationQuery, generation, updateBrief }) => {
+      if (!mounted.current || generation !== searchGeneration.current) return
       const uniqueDestinations = (result.destinations ?? []).filter((city, index, all) => {
         const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
         const identity = `${normalize(city.name)}|${normalize(city.country ?? '')}|${city.latitude.toFixed(3)}|${city.longitude.toFixed(3)}`
         return all.findIndex(candidate => `${normalize(candidate.name)}|${normalize(candidate.country ?? '')}|${candidate.latitude.toFixed(3)}|${candidate.longitude.toFixed(3)}` === identity) === index
       })
-      const shouldUpdateBrief = userInitiatedSearch.current
-      userInitiatedSearch.current = false
       setQuery(destinationQuery); setCities(uniqueDestinations); setPreview(null); setChosenCity(null); verificationStarted.current = false; onVerified?.(null)
       const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
       const matches = uniqueDestinations.filter(city => normalize(city.name) === normalize(destinationQuery) || normalize(`${city.name}, ${city.country}`) === normalize(destinationQuery))
-      if (automatic && matches.length === 1 && !isCountryName(destinationQuery)) selectCity(matches[0], shouldUpdateBrief)
+      if (automatic && matches.length === 1 && !isCountryName(destinationQuery)) selectCity(matches[0], updateBrief)
     },
   })
   const verify = useMutation({
-    mutationFn: (city: City) => authenticatedRequest<VerifiedTripPreview>(session, '/api/destinations/trip-preview', {
-      method: 'POST', body: JSON.stringify({ destination_id: city.id, destination_name: city.name, destination_country: city.country, start_date: start, end_date: end }),
+    mutationFn: ({ city, startDate, endDate }: { city: City; generation: number; startDate: string | null; endDate: string | null }) => authenticatedRequest<VerifiedTripPreview>(session, '/api/destinations/trip-preview', {
+      method: 'POST', body: JSON.stringify({ destination_id: city.id, destination_name: city.name, destination_country: city.country, start_date: startDate, end_date: endDate }),
     }),
-    onSuccess: result => { setPreview(result); setCities([]); onVerified?.(result) },
+    onSuccess: (result, { generation }) => {
+      if (!mounted.current || generation !== verifyGeneration.current) return
+      setPreview(result); setCities([]); onVerified?.(result)
+    },
   })
   const ready = Boolean(query && query.trim().length >= 3 && start && end && end >= start)
+  function runSearch(destinationQuery: string, updateBrief = false) {
+    search.mutate({ destinationQuery, generation: ++searchGeneration.current, updateBrief })
+  }
+  function runVerify(city: City) {
+    verify.mutate({ city, generation: ++verifyGeneration.current, startDate: start, endDate: end })
+  }
   function cityLabel(city: City) { return city.country ? `${city.name}, ${city.country}` : city.name }
   function selectCity(city: City, updateBrief = true) {
     const label = cityLabel(city)
@@ -67,30 +77,33 @@ export function TripDestinationPreview({ session, name, start, end, onVerified, 
   useEffect(() => {
     if (!automatic || searched.current || !name || name.trim().length < 3) return
     searched.current = true
-    search.mutate(name)
+    runSearch(name)
   }, [automatic, name, search.mutate])
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
     if (previousName.current === name) return
     previousName.current = name
     const selected = chosenCity ? `${chosenCity.name}${chosenCity.country ? `, ${chosenCity.country}` : ''}` : ''
     if (selected.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() === (name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()) return
     const next = name ?? ''
+    searchGeneration.current++; verifyGeneration.current++
     setQuery(next); setSearchText(next); setCities([]); setChosenCity(null); setPreview(null); setSearchOpen(true); verificationStarted.current = false; searched.current = false; onVerified?.(null)
-    if (automatic && next.trim().length >= 3) { searched.current = true; search.mutate(next) }
+    if (automatic && next.trim().length >= 3) { searched.current = true; runSearch(next) }
   }, [name, automatic, search.mutate, chosenCity, onVerified])
   useEffect(() => {
     if (!automatic || !ready || !chosenCity || verificationStarted.current) return
     verificationStarted.current = true
-    verify.mutate(chosenCity)
+    runVerify(chosenCity)
   }, [automatic, ready, chosenCity, verify.mutate])
   function searchAlternative(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = searchText.trim()
     if (next.length < 2 || search.isPending) return
-    userInitiatedSearch.current = true
-    setCities([]); setChosenCity(null); setPreview(null); verificationStarted.current = false; verify.reset(); search.mutate(next)
+    verifyGeneration.current++
+    setCities([]); setChosenCity(null); setPreview(null); verificationStarted.current = false; verify.reset(); runSearch(next, true)
   }
   function changePlace() {
+    searchGeneration.current++; verifyGeneration.current++
     setSearchOpen(true); setCities([]); setChosenCity(null); setPreview(null); verificationStarted.current = false
     setQuery(name ?? ''); setSearchText(name ?? ''); search.reset(); verify.reset(); onVerified?.(null)
   }
@@ -102,15 +115,15 @@ export function TripDestinationPreview({ session, name, start, end, onVerified, 
         : cities.length > 0 ? <div><p className="font-medium">{t('whichDestination')}</p><div className="mt-2 flex flex-wrap gap-2">{cities.slice(0, 3).map(city => <Button key={city.id} type="button" size="sm" variant="outline" onClick={() => selectCity(city)}>{cityLabel(city)}</Button>)}</div></div> : null}
     {search.isSuccess && !cities.length && !preview && !countryQuery && <p>{t('cityMismatch')}</p>}
     {searchOpen && !chosenCity && !preview && <form onSubmit={searchAlternative} className="mt-3 flex flex-wrap items-end gap-2"><label className="min-w-0 flex-1 text-xs font-medium">{t('searchDifferentDestination')}<input aria-label={t('searchDifferentDestination')} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={searchText} onChange={event => setSearchText(event.target.value)} placeholder={t('searchDestinationPlaceholder')} /></label><Button type="submit" size="sm" variant="outline" disabled={search.isPending || searchText.trim().length < 2}>{t('searchDestination')}</Button></form>}
-    {(search.isError || verify.isError) && <div role="alert"><p>{search.error?.message ?? verify.error?.message}</p><Button type="button" variant="outline" size="sm" onClick={() => chosenCity && ready ? verify.mutate(chosenCity) : search.mutate(query)}>{t('retryDestination')}</Button></div>}
+    {(search.isError || verify.isError) && <div role="alert"><p>{search.error?.message ?? verify.error?.message}</p><Button type="button" variant="outline" size="sm" onClick={() => chosenCity && ready ? runVerify(chosenCity) : runSearch(query)}>{t('retryDestination')}</Button></div>}
   </section>
   return <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Destination and days preview">
     <h4 className="font-bold text-slate-900">{t('verifyDestination')}</h4>
     <p className="mt-1 text-sm text-slate-600">{t('destinationIntro')}</p>
-    {!preview && <Button type="button" variant="outline" className="mt-3" disabled={!ready || search.isPending || verify.isPending} onClick={() => { setCities([]); verify.reset(); search.mutate(query) }}>{search.isPending ? t('findingCities') : t('findDestination')}</Button>}
+    {!preview && <Button type="button" variant="outline" className="mt-3" disabled={!ready || search.isPending || verify.isPending} onClick={() => { setCities([]); verifyGeneration.current++; verify.reset(); runSearch(query) }}>{search.isPending ? t('findingCities') : t('findDestination')}</Button>}
     {search.isError && <p role="alert" className="mt-2 text-sm text-red-700">{search.error.message}</p>}
     {search.isSuccess && !cities.length && !preview && <p className="mt-2 text-sm text-amber-800">{t('noCity')}</p>}
-    {cities.length > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-medium text-slate-800">{t('whichCity')}</p>{cities.map(city => <Button key={city.id} type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" disabled={verify.isPending} onClick={() => verify.mutate(city)}>{city.name}{city.country ? `, ${city.country}` : ''}</Button>)}</div>}
+    {cities.length > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-medium text-slate-800">{t('whichCity')}</p>{cities.map(city => <Button key={city.id} type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" disabled={verify.isPending} onClick={() => runVerify(city)}>{city.name}{city.country ? `, ${city.country}` : ''}</Button>)}</div>}
     {verify.isError && <p role="alert" className="mt-2 text-sm text-red-700">{verify.error.message} {t('cityRetry')}</p>}
     {preview && <div className="mt-4 space-y-3"><div className="rounded-lg bg-teal-50 p-3 text-sm text-teal-950"><p className="font-semibold">{t('verified')} {preview.destination.name}{preview.destination.country ? `, ${preview.destination.country}` : ''}</p><p>{t('localTimezone')} {preview.destination.timezone}</p><p className="mt-1 text-xs">{t('geographyNote')}</p></div><div><p className="text-sm font-semibold text-slate-900">{t('daysReady').replace('{count}', String(preview.days.length))}</p><ol className="mt-2 grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">{preview.days.map(day => <li key={day.date} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">{t('day')} {day.day_number} · {day.date}</li>)}</ol></div><Button type="button" variant="outline" size="sm" onClick={() => { setPreview(null); onVerified?.(null); search.reset() }}>{t('chooseDifferentCity')}</Button><p className="text-xs text-slate-600">{t('nextAfterCity')}</p></div>}
   </section>

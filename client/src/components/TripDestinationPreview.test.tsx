@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { TripDestinationPreview } from './TripDestinationPreview'
@@ -6,8 +6,8 @@ import { TripDestinationPreview } from './TripDestinationPreview'
 jest.mock('../lib/api', () => ({ apiUrl: 'http://localhost:3000' }))
 const session = { access_token: 'test-token' } as Session
 const city = { id: 'milan-it', name: 'Milan', country: 'Italy', latitude: 45.46, longitude: 9.19, provider: 'Mapbox' }
-function mount() {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}><TripDestinationPreview automatic session={session} name="Milan" start="2028-10-02" end="2028-10-03" /></QueryClientProvider>)
+function mount(onVerified?: jest.Mock) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}><TripDestinationPreview automatic session={session} name="Milan" start="2028-10-02" end="2028-10-03" onVerified={onVerified} /></QueryClientProvider>)
 }
 
 it('automatically searches and verifies a unique exact destination', async () => {
@@ -60,4 +60,21 @@ it('lets the traveler search for and verify a different destination', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   expect(await screen.findByText(/Destination checked:/)).toHaveTextContent('Paris, France')
   expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/destinations/trip-preview'), expect.objectContaining({ method: 'POST', body: expect.stringContaining('Paris') }))
+})
+
+it('does not restore a discarded destination when its verification finishes later', async () => {
+  let finishVerification: ((value: Response) => void) | undefined
+  global.fetch = jest.fn().mockImplementation((url: string) => url.includes('/search')
+    ? Promise.resolve({ ok: true, json: async () => ({ destinations: [city] }) })
+    : new Promise<Response>(resolve => { finishVerification = resolve }))
+  const onVerified = jest.fn()
+  mount(onVerified)
+  await waitFor(() => expect(finishVerification).toBeDefined())
+  fireEvent.click(screen.getByRole('button', { name: 'Change place' }))
+  expect(onVerified).toHaveBeenLastCalledWith(null)
+  await act(async () => {
+    finishVerification?.({ ok: true, json: async () => ({ destination: { ...city, timezone: 'Europe/Rome' }, days: [{ date: '2028-10-02', day_number: 1 }], saved: false }) } as Response)
+  })
+  expect(screen.queryByText(/Destination checked:/)).not.toBeInTheDocument()
+  expect(onVerified).not.toHaveBeenCalledWith(expect.objectContaining({ destination: expect.objectContaining({ id: city.id }) }))
 })
