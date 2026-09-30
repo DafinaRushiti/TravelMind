@@ -100,6 +100,7 @@ async function run() {
         await page.reload()
         await page.getByText('3 of 3 complete · Day complete', { exact: true }).waitFor()
         await first.locator(':scope > summary').click()
+        await first.getByText('Place details and editing').click()
         await first.getByRole('button', { name: 'Remove Duomo' }).waitFor()
         await first.locator(':scope > summary').focus()
         await page.keyboard.press('Enter')

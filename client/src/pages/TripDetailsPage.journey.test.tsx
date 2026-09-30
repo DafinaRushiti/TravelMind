@@ -62,6 +62,18 @@ it('browses and explains another stop without changing journey progress', async 
   expect(screen.getByLabelText('Journey progress')).toHaveTextContent('0 of 2 complete')
 })
 
+it('keeps travel actions visible while place editing stays collapsed', async () => {
+  setup()
+  const museum = (await screen.findByText('Museum', { exact: true })).closest('details')!
+  await within(museum).findByRole('button', { name: 'Mark visited' })
+  expect(within(museum).getByRole('button', { name: 'Explain this place' })).toBeInTheDocument()
+  const details = within(museum).getByText('Place details and editing').closest('details')!
+  expect(details).not.toHaveAttribute('open')
+  fireEvent.click(within(museum).getByText('Place details and editing'))
+  expect(details).toHaveAttribute('open')
+  expect(within(details).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+})
+
 it('retains saved completion when advancing fails and retries only next', async () => {
   const { actions } = setup(true)
   fireEvent.click(await screen.findByRole('button', { name: 'Mark visited' }, { timeout: 5000 }))

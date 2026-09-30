@@ -95,8 +95,10 @@ describe('trip details', () => {
     expect((await screen.findAllByText(/1.2 km · 15 min via Mapbox/))[0]).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Maximum walking distance (km)'), { target: { value: '1' } })
     expect(screen.getByText(/exceeds your 1 km walking limit by 0.2 km/)).toBeInTheDocument()
-    const viewButtons = screen.getAllByRole('button', { name: 'View on map' })
-    fireEvent.click(viewButtons[1])
+    const stop = screen.getByText('Sagrada Familia').closest('details')!
+    fireEvent.click(within(stop).getByText('Sagrada Familia').closest('summary')!)
+    fireEvent.click(within(stop).getByText('Place details and editing'))
+    fireEvent.click(within(stop).getByRole('button', { name: 'View on map' }))
     expect(await screen.findByTestId('trip-map-selection')).toHaveTextContent('item-b')
     fireEvent.click(screen.getByRole('button', { name: 'Select first marker' }))
     expect(screen.getByTestId('trip-map-selection')).toHaveTextContent('item-a')

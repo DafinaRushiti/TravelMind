@@ -33,7 +33,6 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
   const [question, setQuestion] = useState('')
   const [history, setHistory] = useState<{question: string; reply: Extract<GuideReply, {kind: 'explanation'}>}[]>([])
   const [paused, setPaused] = useState(false)
-  const [speechStatus, setSpeechStatus] = useState('')
   const [speaking, setSpeaking] = useState(false)
   const [speechSupported, setSpeechSupported] = useState(false)
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
@@ -59,7 +58,7 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
     synthesis.addEventListener?.('voiceschanged', refreshVoices)
     return () => synthesis.removeEventListener?.('voiceschanged', refreshVoices)
   }, [language])
-  useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false); setPaused(false); setSpeechStatus(''); setReply(null) }, [current?.id, tripRevision])
+  useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false); setPaused(false); setReply(null) }, [current?.id, tripRevision])
   useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setSpeaking(false) }, [reply])
   useEffect(() => { if (onConversationChange) onConversationChange(); else latestReply.current?.scrollIntoView?.({ block: 'end' }) }, [history.length, question, guide.isPending, guide.isError, onConversationChange])
   useImperativeHandle(ref, () => ({ ask: async (message, itemId) => { if ((changed && !itemId && !selectedStopId) || busy) return; if (itemId) { setSelectedStopId(itemId); onContextChange?.(itemId) }; setQuestion(message); await guide.mutateAsync(itemId ? { message, itemId } : message) } }))
@@ -73,8 +72,8 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
     utterance.lang = voice?.lang ?? ({ en: 'en-US', sq: 'sq-AL', de: 'de-DE' } as const)[language]
     utterance.rate = 0.94
     utterance.onend = () => setSpeaking(false)
-    utterance.onerror = () => { setSpeaking(false); setSpeechStatus(text('Audio could not play. You can still read the guide.')) }
-    setPaused(false); setSpeaking(true); setSpeechStatus(''); window.speechSynthesis.speak(utterance)
+    utterance.onerror = () => { setSpeaking(false); setPaused(false) }
+    setPaused(false); setSpeaking(true); window.speechSynthesis.speak(utterance)
   }
   const finished = Boolean(journey && !current)
   const currentIndex = stops.findIndex(stop => stop.id === current?.id)
@@ -112,7 +111,6 @@ export const JourneyGuide = forwardRef<JourneyGuideHandle, { session: Session; t
       {guide.isPending && <p role="status" className="text-sm text-slate-600">{text('Finding sources and preparing your guide…')}</p>}
       {reply?.kind==='arrival_choices' && <div className="space-y-2 rounded-xl bg-white p-3"><p className="text-sm">{reply.message}</p>{reply.choices.map(choice=><Button key={choice.id} type="button" disabled={busy} onClick={()=>action.mutate({action:'arrive',itemId:choice.id})}>{text('Confirm arrival:')} {choice.name}</Button>)}</div>}
       {reply?.kind==='explanation' && reply.item_id===guideStop?.id && (!changed || Boolean(selectedStopId)) && <div className="flex flex-wrap gap-2">{speechSupported && <><Button size={controlsContainer ? "sm" : "default"} type="button" onClick={listen} disabled={speaking}>{text('Listen')}</Button>{speaking && <><Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" onClick={()=>{if(paused)window.speechSynthesis.resume();else window.speechSynthesis.pause();setPaused(!paused)}}>{text(paused ? 'Resume audio' : 'Pause audio')}</Button><Button size={controlsContainer ? "sm" : "default"} type="button" variant="ghost" onClick={()=>{window.speechSynthesis.cancel();setSpeaking(false);setPaused(false)}}>{text('Stop audio')}</Button></>}</>}{!speechSupported && <p className="text-xs text-slate-600">{text('Audio is unavailable in this browser. You can read the guide above.')}</p>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Give me a deeper explanation of this place using the sources.');guide.mutate('Give me a deeper explanation of this place using the sources.')}}>{text('Deeper story')}</Button>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Why was this place built or established? If the sources do not say, tell me that.');guide.mutate('Why was this place built or established? If the sources do not say, tell me that.')}}>{text('Why was it built?')}</Button>}{reply.grounded && <Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Why does this place matter? Use only the sources.');guide.mutate('Why does this place matter? Use only the sources.')}}>{text('Why does it matter?')}</Button>}<Button size={controlsContainer ? "sm" : "default"} type="button" variant="outline" disabled={busy} onClick={()=>{setQuestion('Tell me more about this place.');guide.mutate('Tell me more about this place.')}}>{text('Tell me more')}</Button></div>}
-      {speechStatus && <p role="status" className="text-xs text-slate-600">{speechStatus}</p>}
       {guide.isError && <p role="alert" className="text-sm text-red-700">{guide.error.message}</p>}
     </div>
   </>
