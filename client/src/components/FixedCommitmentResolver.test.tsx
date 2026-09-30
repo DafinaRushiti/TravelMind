@@ -16,6 +16,6 @@ it('requires an explicit verified place and duration for a reported commitment',
   const change = jest.fn()
   render(<FixedCommitmentResolver brief={brief} places={places} choices={[]} onChange={change} />)
   expect(screen.getByText(/not verified bookings/)).toBeInTheDocument()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Fixed plan 1 verified place' }), { target: { value: 'geo-1' } })
+  fireEvent.change(screen.getByRole('combobox', { name: /Fixed plan 1 verified place/i }), { target: { value: 'geo-1' } })
   expect(change).toHaveBeenCalledWith([{ index: 0, placeId: 'geo-1', durationMinutes: null }])
 })

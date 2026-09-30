@@ -29,7 +29,7 @@ describe('Explore place search', () => {
     expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sagrada Familia' })).toBeInTheDocument())
     fireEvent.click(within(screen.getByRole('region', { name: 'Explore map' })).getByRole('button', { name: 'Save for later' }))
-    expect(await screen.findByText('Place saved to your collection.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole('status').some(status => status.textContent === 'Place saved to your collection.')).toBe(true))
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/favorites', expect.objectContaining({ method: 'POST', body: '{"place_id":"poi-1"}' }))
   })
 
