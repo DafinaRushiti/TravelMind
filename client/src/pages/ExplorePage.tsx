@@ -31,7 +31,7 @@ export function ExplorePage({ session }: { session: Session }) {
   const [searchedCenter, setSearchedCenter] = useState<Coordinates | null>(null)
   const [category, setCategory] = useState<Category>('sights')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [mobileView, setMobileView] = useState<'results' | 'map'>('results')
+  const [mobileView, setMobileView] = useState<'results' | 'map'>('map')
   const [savedMessage, setSavedMessage] = useState('')
   const [addPlaceId, setAddPlaceId] = useState<string | null>(null)
   useEffect(() => () => { destinationRequest.current?.abort(); placeRequest.current?.abort() }, [])

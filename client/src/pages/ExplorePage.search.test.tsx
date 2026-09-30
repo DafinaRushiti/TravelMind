@@ -20,6 +20,7 @@ describe('Explore place search', () => {
     global.fetch = fetchMock
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ExplorePage session={session} /></MemoryRouter></QueryClientProvider>)
     expect(screen.getByText('Map loaded')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
     expect(await screen.findByText('Sagrada Familia')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/places/search?lon=2.1734&lat=41.3851&category=sights', expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } }))
