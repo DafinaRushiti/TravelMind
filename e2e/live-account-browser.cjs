@@ -103,6 +103,28 @@ async function run() {
         await page.goto(base + '/trips/' + qaTripId)
         await page.getByRole('button', { name: 'Start Journey', exact: true }).click()
         await page.getByRole('button', { name: "I'm here · Confirm arrival", exact: true }).click()
+        if (process.env.TM_LIVE_TEST_GUIDE === '1') {
+          await page.getByRole('button', { name: 'Guide', exact: true }).click()
+          const cityResponse = page.waitForResponse(r => new URL(r.url()).pathname === '/api/ai/chat' && r.request().method() === 'POST', { timeout: 60000 })
+          await page.getByRole('textbox', { name: 'Ask AI Guide' }).fill('What is Pristina known for as a city?')
+          await page.getByRole('button', { name: 'Send', exact: true }).click()
+          const city = await cityResponse
+          const cityBody = await city.json()
+          assert.equal(city.status(), 200, 'City question must reach the general AI chat')
+          assert.match(cityBody.reply, /pristina/i)
+          report.cityGuide = { status: city.status(), reply: cityBody.reply }
+          await page.getByRole('button', { name: 'Plan', exact: true }).click()
+          const placeResponse = page.waitForResponse(r => /\/api\/trips\/[^/]+\/days\/[^/]+\/journey\/guide$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST', { timeout: 60000 })
+          await page.getByRole('button', { name: 'Explain this place', exact: true }).click()
+          const place = await placeResponse
+          const placeBody = await place.json()
+          assert.equal(place.status(), 200, 'Current-stop guide must succeed')
+          assert.equal(placeBody.kind, 'explanation')
+          assert(placeBody.name && placeBody.item_id)
+          await page.getByRole('heading', { name: `About ${placeBody.name}` }).waitFor()
+          report.placeGuide = { status: place.status(), name: placeBody.name, grounded: placeBody.grounded, sourceCount: placeBody.sources.length, explanation: placeBody.explanation }
+          await page.getByRole('button', { name: 'Plan', exact: true }).click()
+        }
         await page.getByRole('button', { name: 'Mark visited', exact: true }).click()
         await page.getByText(/1 of 3 complete/).waitFor()
         await page.reload()

@@ -42,6 +42,77 @@ it.each([
   } finally { jest.useRealTimers() }
 })
 
+it('does not turn day-specific Barcelona interests into an invented whole-trip count', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: '2027-05-15', end_date: '2027-05-17', selected_day: null, commitments: [], total_stops: 4, stops_per_day: null }) } }] }) } as Response)
+  const result = await extractPlanningContext('two sights on day one, food and art on day two, relaxed pace')
+  expect(result.context.total_stops).toBeNull()
+  expect(result.questions.join(' ')).not.toMatch(/split.*stops/i)
+})
+
+it('accepts two per day as the answer to a six-stop split', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  const trip = { ...valid, start_date: null, end_date: null, selected_day: null, duration_days: 3, commitments: [], total_stops: 6, stops_per_day: null }
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(trip) } }] }) } as Response)
+  const result = await extractPlanningContext('two per day', trip)
+  expect(result.context).toMatchObject({ total_stops: 6, stops_per_day: 2 })
+  expect(result.questions.join(' ')).not.toMatch(/split.*stops/i)
+})
+
+it('does not turn a sightseeing window into a booked commitment', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, commitments: [{ date: '2026-10-03', time: '12:00', place_name: 'sights', duration_minutes: 120 }] }) } }] }) } as Response)
+  const result = await extractPlanningContext('Ten sights in one day, no walking, start at noon and finish at 14:00')
+  expect(result.context.commitments).toEqual([])
+})
+
+it('keeps a requested start-time window in the preferences sent to planning', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, destination: 'Florence, Italy', start_date: '2027-06-08', end_date: '2027-06-08', selected_day: '2027-06-08', duration_days: 1, interests: ['art sights'], commitments: [] }) } }] }) } as Response)
+  const result = await extractPlanningContext('Florence Italy 8 June 2027 for one day. Start after 11 am, two art sights.')
+  expect(result.context.interests).toContain('start after 11 am')
+})
+
+it('keeps a visit-time window even when the user does not say start', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, destination: 'Florence, Italy', start_date: '2027-06-08', end_date: '2027-06-08', selected_day: '2027-06-08', duration_days: 1, interests: ['art sights'], commitments: [] }) } }] }) } as Response)
+  const result = await extractPlanningContext('Florence Italy 8 June 2027 for one day. Help me choose two art sights after 11 am.')
+  expect(result.context.interests).toContain('Visit after 11 am')
+})
+
+it('treats a repeated sightseeing wish as an interest rather than a fixed booking', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: '2027-06-08', end_date: '2027-06-09', selected_day: null, duration_days: 2, commitments: [{ date: '2027-06-08', time: null, place_name: 'Eiffel Tower', duration_minutes: null }] }) } }] }) } as Response)
+  const result = await extractPlanningContext('Paris France 8 to 9 June 2027. See the Eiffel Tower on both days and add two sights each day.')
+  expect(result.context.commitments).toEqual([])
+  expect(result.context.stops_per_day).toBe(3)
+})
+
+it('retains a named visit when the user says they have a ticket', async () => {
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...valid, start_date: '2027-06-08', end_date: '2027-06-08', selected_day: '2027-06-08', duration_days: 1, commitments: [{ date: '2027-06-08', time: '10:00', place_name: 'Duomo', duration_minutes: 60 }] }) } }] }) } as Response)
+  const result = await extractPlanningContext('Milan Italy 8 June 2027 for one day. I have a Duomo ticket at 10:00.')
+  expect(result.context.commitments).toHaveLength(1)
+  expect(result.context.commitments[0]).toMatchObject({ place_name: 'Duomo', time: '10:00', duration_minutes: null })
+  expect(result.questions.join(' ')).toMatch(/how many minutes/i)
+})
+
+it('asks before changing exact dates on a bare next-month reply', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch')
+  const trip = { ...valid, commitments: [] }
+  const result = await extractPlanningContext('next month', trip)
+  expect(result.context).toMatchObject({ start_date: trip.start_date, end_date: trip.end_date })
+  expect(result.questions[0]).toMatch(/exact arrival and departure dates/i)
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
 it.each([
   ['2 october to 3 october', '2026-10-02', '2026-10-03'],
   ['I am going to visit Paris France on October 1 till October 3', '2026-10-01', '2026-10-03'],
@@ -108,7 +179,9 @@ it('extracts a bounded structured preview through the backend provider', async (
   process.env.OPENROUTER_API_KEY = 'test-key'
   process.env.OPENROUTER_MODEL = 'test-model'
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(valid) } }] }) } as Response)
-  expect(await extractPlanningContext('Paris October 2 to 6 2026, relaxed art trip')).toEqual({ context: valid, questions: [] })
+  const bookedContext = { ...valid, commitments: [{ ...valid.commitments[0], place_name: 'Louvre appointment' }] }
+  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(bookedContext) } }] }) } as Response)
+  expect(await extractPlanningContext('Paris October 2 to 6 2026, relaxed art trip. Louvre appointment on October 3 at 14:00 for 90 minutes.')).toEqual({ context: bookedContext, questions: [] })
   expect(fetchMock).toHaveBeenCalledWith('https://openrouter.ai/api/v1/chat/completions', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-key' }) }))
 })
 
@@ -171,7 +244,7 @@ it('defaults a missing trip year to the current year rather than trusting the mo
   process.env.OPENROUTER_MODEL = 'test-model'
   jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(valid) } }] }) } as Response)
   try {
-    const preview = await extractPlanningContext('Paris from October 2 to October 6, Louvre on October 3')
+    const preview = await extractPlanningContext('Paris from October 2 to October 6, Louvre appointment on October 3')
     expect(preview.context.start_date).toBe('2026-10-02')
     expect(preview.context.end_date).toBe('2026-10-06')
     expect(preview.context.selected_day).toBeNull()

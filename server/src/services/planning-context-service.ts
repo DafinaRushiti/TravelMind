@@ -48,7 +48,7 @@ export function validatePlanningContext(value: unknown): { context: PlanningCont
   if (!context.destination) questions.push('Which city or destination are you visiting?')
   if (!context.start_date || !context.end_date) questions.push('When does your trip start, and how many days will you be there?')
   if (context.total_stops != null) {
-    const days = context.start_date && context.end_date ? (Date.parse(context.end_date) - Date.parse(context.start_date)) / 86400000 + 1 : null
+    const days = context.start_date && context.end_date ? (Date.parse(context.end_date) - Date.parse(context.start_date)) / 86400000 + 1 : context.duration_days ?? null
     if (days === 1) context.stops_per_day = context.total_stops
     else if (!days || context.stops_per_day == null || context.stops_per_day * days !== context.total_stops) {
       context.stops_per_day = null
@@ -159,6 +159,9 @@ export function invalidStatedDate(message: string): string | null {
 export async function extractPlanningContext(message: string, previous?: PlanningContext, signal?: AbortSignal, attempt = 0): Promise<{ context: PlanningContext; questions: string[] }> {
   if (!message.trim() || message.length > 2000) throw new AiProviderError('INVALID_INPUT')
   if (previous) validatePlanningContext(previous)
+  if (previous?.start_date && previous.end_date && /^\s*(?:actually\s+)?(?:next|this)\s+month[.!?\s]*$/i.test(message)) {
+    return { context: previous, questions: ['Which exact arrival and departure dates did you mean? Your current dates are unchanged.'] }
+  }
   const dateIssue = invalidStatedDate(message)
   if (dateIssue) return { context: { ...(previous ?? { destination: null, interests: [], pace: null, commitments: [] }), start_date: null, end_date: null, selected_day: null, proposed_end_date: null }, questions: [dateIssue] }
   if (previous?.proposed_end_date && /^\s*(yes|yes please|correct|that works|confirm|sounds good)[.!\s]*$/i.test(message)) {
@@ -183,6 +186,8 @@ export async function extractPlanningContext(message: string, previous?: Plannin
     const extracted = providerPlanningContextSchema.parse(JSON.parse(completion.choices[0].message.content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) as unknown)
     if (extracted.selected_day && (!extracted.start_date || !extracted.end_date || extracted.selected_day < extracted.start_date || extracted.selected_day > extracted.end_date)) extracted.selected_day = null
     const numberedMessage = message.toLowerCase().replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g, word => String(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].indexOf(word) + 1))
+    const dailyRequest = /\b([1-9]\d*)\s+(?:(?:sights?|places?|stops?|activities?)\s+)?(?:a|per|each|every)\s+day\b/i.exec(numberedMessage)
+      ?? /\b([1-9]\d*)\s+(?:sights?|places?|stops?|activities?)\s+(?:on\s+)?each\s+day\b/i.exec(numberedMessage)
     const durationMatch = /\b(\d{1,2})\s*days?\b/i.exec(numberedMessage)
     const explicitOneDay = /\b(?:one|1)[- ]day\b/i.test(message)
     const duration = explicitOneDay ? 1 : durationMatch ? Number(durationMatch[1]) : previous?.duration_days
@@ -193,6 +198,18 @@ export async function extractPlanningContext(message: string, previous?: Plannin
       extracted.stops_per_day = Number(stopCount[1] ?? stopCount[2])
       extracted.total_stops = null
     }
+    if (dailyRequest && !/\b(?:not|no|instead of|rather than)\s*$/i.test(numberedMessage.slice(0, dailyRequest.index))) {
+      const namedRepeat = /\b(?:see|visit|want)\s+(?:the\s+)?[A-Za-z][\w\s'-]{2,60}\s+(?:on\s+)?both\s+days\b/i.test(message)
+      extracted.stops_per_day = Number(dailyRequest[1]) + (namedRepeat && /\badd\b/i.test(message) ? 1 : 0)
+      const previousDayCount = previous?.duration_days ?? (previous?.start_date && previous.end_date ? (Date.parse(previous.end_date) - Date.parse(previous.start_date)) / 86400000 + 1 : null)
+      if (!/\b(?:total|altogether|overall|across the (?:whole )?trip)\b/i.test(message)) extracted.total_stops = previous?.total_stops && previousDayCount && Number(dailyRequest[1]) * previousDayCount === previous.total_stops ? previous.total_stops : null
+    } else if (/\bday\s+(?:one|two|three|[1-9])\b/i.test(message) && !/\b(?:total|altogether|overall|across the (?:whole )?trip)\b/i.test(message) && !previous?.total_stops) {
+      extracted.total_stops = null
+    }
+    const fixedPlanLanguage = /\b(?:book(?:ed|ing)?|reserv(?:ed|ation)|ticket|appointment|fixed plan|must be at|have to be at)\b/i.test(message)
+    if (!fixedPlanLanguage && !previous?.commitments.length) extracted.commitments = []
+    const statedVisitDuration = /\b(?:for|lasting|duration(?: of)?)\s+(\d{1,3})\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(numberedMessage)
+    if (fixedPlanLanguage && !previous?.commitments.length && !statedVisitDuration) extracted.commitments = extracted.commitments.map(commitment => ({ ...commitment, duration_minutes: null }))
     const walking = /\b(?:walk(?:ing)?(?:\s+(?:up to|maximum|about))?\s+(\d+(?:\.\d+)?)\s*(?:km|kilometers?)|(\d+(?:\.\d+)?)\s*(?:km|kilometers?)\s+(?:of\s+)?walk(?:ing)?)\b/i.exec(message)
     if (walking) {
       const budget = Number(walking[1] ?? walking[2])
@@ -202,6 +219,16 @@ export async function extractPlanningContext(message: string, previous?: Plannin
     else if (/\bbalanced\s+walking\b/i.test(message) || /^balanced[.!?]?$/i.test(message)) extracted.max_walking_km = 4
     else if (extracted.max_walking_km == null && previous?.max_walking_km !== undefined) extracted.max_walking_km = previous.max_walking_km
     if (!extracted.interests.length) extracted.interests = [...new Set(message.match(/breakfast|dinner|coffee|caf[e?]|food|sights|museum|shopping/gi) ?? [])]
+    const requestedTimeWindow = /\b(start|begin|finish|end)\s+(after|before|at|by)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(numberedMessage)
+    if (requestedTimeWindow) {
+      const preference = `${requestedTimeWindow[1]} ${requestedTimeWindow[2]} ${requestedTimeWindow[3]}${requestedTimeWindow[4] ? `:${requestedTimeWindow[4]}` : ''} ${requestedTimeWindow[5]}`
+      if (!extracted.interests.some(interest => /\b(?:start|begin|finish|end)\b.*\b(?:after|before|at|by)\b.*\b(?:am|pm)\b/i.test(interest))) extracted.interests = [...extracted.interests, preference]
+    } else {
+      const visitWindow = /\b(after|before)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(numberedMessage)
+      if (visitWindow && !extracted.interests.some(interest => /\b(?:after|before)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i.test(interest))) {
+        extracted.interests = [...extracted.interests, `Visit ${visitWindow[1]} ${visitWindow[2]}${visitWindow[3] ? `:${visitWindow[3]}` : ''} ${visitWindow[4]}`]
+      }
+    }
     if (!stopCount && extracted.total_stops === undefined && previous?.total_stops !== undefined) extracted.total_stops = previous.total_stops
     if (!stopCount && extracted.stops_per_day == null && previous?.stops_per_day !== undefined && (extracted.total_stops == null || extracted.total_stops === previous.total_stops)) extracted.stops_per_day = previous.stops_per_day
     const range = statedDateRange(message)

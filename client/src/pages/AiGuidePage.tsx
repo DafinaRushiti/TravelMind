@@ -570,6 +570,7 @@ export function AiGuidePage({ session }: { session: Session }) {
     event?.preventDefault()
     const message = (answer ?? draft).trim()
     if (!message || savePreparedPlan.isPending || daySaving || recoveryBlocked) return
+    if (!tripId && /^start over[.!?\s]*$/i.test(message)) { startOver(true); return }
     if (savedPlan && savePreparedPlan.isError) { setMessages(previous => [...previous, { role: 'assistant', content: 'Check the save status below before retrying or making another change.' }]); setDraft(''); return }
     const pending = pendingTaskRef.current
     if (pending && pending.tripId === tripId && pendingReply(message) === 'cancel') {
@@ -678,6 +679,7 @@ export function AiGuidePage({ session }: { session: Session }) {
       setMessages(previous => [...previous, { role: 'user', content: message }, { role: 'assistant', content: `${knownDates} ${explanation}` }])
       setDraft(''); return
     }
+    if (!tripId && tripBrief && /^(?:what (?:is|are)|what's|why is|tell me about)\s+.{2,80}\b(?:known|famous)\s+for[?.!]*$/i.test(message)) { chat.mutate(message); return }
     if (tripId && currentDay && finishedChoosingPlaces(message)) { closePlaceChoices(message); return }
     if (tripId && currentDay && asksNextStep(message)) {
       placeSearchId.current += 1; discoverSavedPlaces.reset(); setSavedSuggestions([]); setSavedSuggestionPage(0); setDraft('')
@@ -738,8 +740,8 @@ export function AiGuidePage({ session }: { session: Session }) {
     }
     setTripBrief(previous => previous ? { ...previous, destination } : previous)
   }
-  function startOver() {
-    if (!window.confirm(t('startOverConfirm'))) return
+  function startOver(confirmed = false) {
+    if (!confirmed && !window.confirm(t('startOverConfirm'))) return
     clearDiscovery()
     setMessages([])
     setBriefTurns([])
@@ -797,7 +799,7 @@ export function AiGuidePage({ session }: { session: Session }) {
     </div>}
     <div className={`grid w-full min-h-0 min-w-0 flex-1 gap-3 ${focusedStart ? '' : view === 'guide' ? 'lg:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)]' : 'lg:grid-cols-[minmax(0,1.4fr)_minmax(19rem,1fr)]'}`}>
       <section className={`${view === 'guide' ? 'flex' : 'hidden lg:flex'} h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white`} aria-label={text("AI Guide conversation")}>
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2"><div><h2 className="font-bold text-slate-950">{t('yourAiGuide')}</h2><p className={tripId ? "text-sm text-slate-600" : "sr-only"}>{tripId && currentDay ? `${selectedTrip?.destination_name ?? t('yourTripPlan')} · ${t('day')} ${currentDay.day_number} · ${text(journeyActive ? 'On your journey' : 'Editing itinerary')}` : t('guideSubtitle')}</p></div><div className="flex shrink-0 items-center gap-2">{!tripId && (messages.length > 0 || briefTurns.length > 0 || tripBrief || verifiedPreview) && <Button type="button" variant="outline" size="sm" onClick={startOver} disabled={extractBrief.isPending || automaticPlan.isPending}>{t('startOver')}</Button>}</div></div>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2"><div><h2 className="font-bold text-slate-950">{t('yourAiGuide')}</h2><p className={tripId ? "text-sm text-slate-600" : "sr-only"}>{tripId && currentDay ? `${selectedTrip?.destination_name ?? t('yourTripPlan')} · ${t('day')} ${currentDay.day_number} · ${text(journeyActive ? 'On your journey' : 'Editing itinerary')}` : t('guideSubtitle')}</p></div><div className="flex shrink-0 items-center gap-2">{!tripId && (messages.length > 0 || briefTurns.length > 0 || tripBrief || verifiedPreview) && <Button type="button" variant="outline" size="sm" onClick={() => startOver()} disabled={extractBrief.isPending || automaticPlan.isPending}>{t('startOver')}</Button>}</div></div>
         {!tripId && tripBrief && <div className="guide-destination-summary z-10 shrink-0 border-b border-slate-100 bg-white px-3 py-2">
           <TripDestinationPreview automatic key={`${tripBrief.start_date}|${tripBrief.end_date}`} session={session} name={tripBrief.destination} start={tripBrief.start_date} end={tripBrief.end_date} onDestinationSelected={selectTripDestination} onVerified={value => { clearDiscovery(); setVerifiedPreview(value); setComposerMode(value && !requiredBriefQuestions.length ? 'question' : 'planning') }} />
           {verifiedPreview && <details className="mt-2 rounded-xl border border-teal-100 bg-white p-3" ref={originDetailsRef} open={Boolean(originRequest) && !verifiedPreview.origin}>
@@ -842,7 +844,8 @@ export function AiGuidePage({ session }: { session: Session }) {
             {verifiedPreview && planningStyle === 'automatic' && <FixedCommitmentResolver brief={tripBrief} places={includedPlaces} choices={fixedChoices} session={session} trip={verifiedPreview} onInclude={place => setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place])} onChange={choices => { setFixedChoices(choices); setNewDayPreview(null); changeDayPlans([]) }} />}
             {verifiedPreview && planningStyle === 'guided' && <TripPlaceDiscovery key={verifiedPreview.destination.id} session={session} preview={verifiedPreview} included={includedPlaces} onInclude={place => { setNewDayPreview(null); setIncludedPlaces(previous => previous.some(item => item.id === place.id) ? previous : [...previous, place]) }} onView={place => focusNewTripPlace(place.id)} onOptions={setDiscoveryOptions} />}
             {verifiedPreview && dayPlans.length > 0 && !fixedPlansReady && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{text("Resolve and schedule every fixed plan at its reported place and time before final review.")}</p>}
-            {verifiedPreview && dayPlans.length > 0 && fixedPlansReady && !originReview.isPending && !originReview.isError && !validateEditableTripPlans(dayPlans, verifiedPreview) && <NewTripConfirmation key={`${verifiedPreview.destination.id}:${JSON.stringify(verifiedPreview.origin)}:${JSON.stringify(dayPlans.map(plan => ({ date: plan.day_date, items: plan.items.map(item => [item.place_id, item.start_time, item.duration_minutes, item.is_fixed]) })))}`} session={session} trip={verifiedPreview} dayPlans={dayPlans} onEdit={() => setView('plan')} autoPrepare={planningStyle === 'automatic'} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })} />}
+            {verifiedPreview && planningStyle === 'guided' && dayPlans.length > 0 && guidedUnplannedPlaces.length > 0 && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{guidedUnplannedPlaces.length} {text("selected places still need a day plan. Choose another day in Plan and schedule them before the final review.")}</p>}
+            {verifiedPreview && dayPlans.length > 0 && fixedPlansReady && (planningStyle !== 'guided' || guidedUnplannedPlaces.length === 0) && !originReview.isPending && !originReview.isError && !validateEditableTripPlans(dayPlans, verifiedPreview) && <NewTripConfirmation key={`${verifiedPreview.destination.id}:${JSON.stringify(verifiedPreview.origin)}:${JSON.stringify(dayPlans.map(plan => ({ date: plan.day_date, items: plan.items.map(item => [item.place_id, item.start_time, item.duration_minutes, item.is_fixed]) })))}`} session={session} trip={verifiedPreview} dayPlans={dayPlans} onEdit={() => setView('plan')} autoPrepare={planningStyle === 'automatic'} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['trips', session.user.id] })} />}
           </>}
           {chat.isPending && <p role="status" className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{text("AI Guide is thinking…")}</p>}
           {originReview.isPending && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm">{text("Checking walking from your starting place. Your stops and visit times stay the same.")}</p>}
