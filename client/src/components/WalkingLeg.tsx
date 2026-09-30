@@ -11,8 +11,10 @@ export function findWalkingLeg(route: WalkingRouteData | null | undefined, origi
 }
 
 export function WalkingLeg({ leg, label, missingLocation, loading, failed, onRetry }: { leg?: WalkingLegData; label?: string; missingLocation: boolean; loading: boolean; failed: boolean; onRetry: () => void }) {
-  return <div className="ml-6 border-l border-dashed border-teal-200 px-4 py-2 text-xs text-teal-800" aria-label={label ?? 'Walk between stops'}>
+  const text = useUiCopy()
+  return <div className="ml-6 border-l border-dashed border-teal-200 px-4 py-2 text-xs text-teal-800" aria-label={label ?? text('Walk between stops')}>
     {label && <p className="font-semibold">{label}</p>}
-    {missingLocation ? <p>Walking unavailable: a stop has no mapped location.</p> : loading ? <p role="status">Calculating walk…</p> : failed ? <p>Walking unavailable. <button type="button" className="underline" onClick={onRetry}>Retry route</button></p> : leg ? <p>Walk {Math.ceil(leg.durationSeconds / 60)} min · {(leg.distanceMeters / 1000).toFixed(1)} km <span className="text-slate-500">via Mapbox</span></p> : <p>Walking route unavailable for this connection.</p>}
+    {missingLocation ? <p>{text('Walking unavailable: a stop has no mapped location.')}</p> : loading ? <p role="status">{text('Calculating walk…')}</p> : failed ? <p>{text('Walking unavailable.')} <button type="button" className="underline" onClick={onRetry}>{text('Retry route')}</button></p> : leg ? <p>{text('Walk')} {Math.ceil(leg.durationSeconds / 60)} {text('min')} · {(leg.distanceMeters / 1000).toFixed(1)} {text('km')} <span className="text-slate-500">{text('via Mapbox')}</span></p> : <p>{text('Walking route unavailable for this connection.')}</p>}
   </div>
 }
+import { useUiCopy } from '../lib/ui-copy'

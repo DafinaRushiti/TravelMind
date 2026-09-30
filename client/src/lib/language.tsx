@@ -90,11 +90,16 @@ export function currentLanguage(): Language { return initialLanguage() }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(initialLanguage)
+  function changeLanguage(next: Language) {
+    // Locale-only formatters read the persisted language during render. Write
+    // it before scheduling the React update so dates/categories switch at once.
+    window.localStorage.setItem(storageKey, next)
+    setLanguage(next)
+  }
   useEffect(() => {
-    window.localStorage.setItem(storageKey, language)
     document.documentElement.lang = language
   }, [language])
-  const value = useMemo<LanguageValue>(() => ({ language, setLanguage, t: key => translations[language][key] }), [language])
+  const value = useMemo<LanguageValue>(() => ({ language, setLanguage: changeLanguage, t: key => translations[language][key] }), [language])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 

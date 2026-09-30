@@ -15,8 +15,19 @@ import { AiGuidePage } from './pages/AiGuidePage'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { supabase } from './lib/supabase'
 import { LanguageProvider } from './lib/language'
+import { useUiCopy } from './lib/ui-copy'
 
 const ExplorePage = lazy(() => import('./pages/ExplorePage').then(module => ({ default: module.ExplorePage })))
+
+function AppLoading() {
+  const text = useUiCopy()
+  return <div role="status" className="grid min-h-screen place-items-center text-slate-600">{text('Loading your session…')}</div>
+}
+
+function ExploreLoading() {
+  const text = useUiCopy()
+  return <p role="status" className="p-8 text-slate-600">{text('Loading Explore…')}</p>
+}
 
 function LegacyTripRoute() {
   const { tripId } = useParams()
@@ -50,10 +61,8 @@ function App() {
     return () => { active = false; subscription.unsubscribe() }
   }, [queryClient, navigate])
 
-  if (loading) return <div role="status" className="grid min-h-screen place-items-center text-slate-600">Loading your session…</div>
-
   return (
-    <LanguageProvider><Routes>
+    <LanguageProvider>{loading ? <AppLoading /> : <Routes>
       <Route path="/forgot-password" element={<PasswordRecoveryPage key="request" />} />
       <Route path="/reset-password" element={<PasswordRecoveryPage key="reset" reset session={session} />} />
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <AuthPage key="login" mode="login" />} />
@@ -63,11 +72,11 @@ function App() {
       <Route path="/settings" element={session ? <DashboardLayout><ProfilePage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/trips" element={session ? <DashboardLayout><TripsPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/trips/:tripId" element={session ? <LegacyTripRoute /> : <Navigate to="/login" replace />} />
-      <Route path="/explore" element={session ? <DashboardLayout><Suspense fallback={<p role="status" className="p-8 text-slate-600">Loading Explore…</p>}><ExplorePage session={session} /></Suspense></DashboardLayout> : <Navigate to="/login" replace />} />
+      <Route path="/explore" element={session ? <DashboardLayout><Suspense fallback={<ExploreLoading />}><ExplorePage session={session} /></Suspense></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/saved" element={session ? <DashboardLayout><SavedPlacesPage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="/ai-guide" element={session ? <DashboardLayout><AiGuidePage session={session} /></DashboardLayout> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to={session ? '/' : '/login'} replace />} />
-    </Routes></LanguageProvider>
+    </Routes>}</LanguageProvider>
   )
 }
 

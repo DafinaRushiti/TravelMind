@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { mapboxToken } from '../lib/mapbox-config'
+import { useUiCopy } from '../lib/ui-copy'
+import { useLanguage } from '../lib/language'
 
 export interface MapPlace { id: string; name: string; longitude: number; latitude: number; number?: number; kind?: 'origin' | 'finish' | 'origin-finish' }
 export interface MapRoute { type: 'LineString'; coordinates: [number, number][] }
@@ -13,6 +15,8 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
   renderSelectedPlace?: (place: MapPlace) => ReactNode;
   numbered?: boolean;
 }) {
+  const text = useUiCopy()
+  const { language } = useLanguage()
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markerRefs = useRef<mapboxgl.Marker[]>([])
@@ -86,7 +90,7 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       button.style.color = 'white'
       // Keep nearby markers clickable when the selected place popup overlaps them.
       button.style.zIndex = '1'
-      button.setAttribute('aria-label', `${place.kind === 'origin-finish' ? 'Start and finish marker' : place.kind === 'origin' ? 'Start marker' : place.kind === 'finish' ? 'Finish marker' : 'Select'} ${place.name} on map`)
+      button.setAttribute('aria-label', `${text(place.kind === 'origin-finish' ? 'Start and finish marker' : place.kind === 'origin' ? 'Start marker' : place.kind === 'finish' ? 'Finish marker' : 'Select')} ${place.name} ${text('on map')}`)
       button.addEventListener('click', event => { event.stopPropagation(); onSelect(place.id) })
       const marker = new mapboxgl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(map)
       // Mapbox assigns role="img" to custom marker elements; retain button semantics.
@@ -102,8 +106,8 @@ export function MapboxMap({ center, places, selectedId, onSelect, onCenterChange
       if (!route) map.flyTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 14) })
     }
     return () => { popupRef.current?.remove(); popupRef.current = null; markerRefs.current.forEach(marker => marker.remove()); markerRefs.current = [] }
-  }, [places, selectedId, onSelect, route, numbered])
+  }, [places, selectedId, onSelect, route, numbered, language])
 
-  if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">Map setup pending: add a public Mapbox token to client/.env and restart Vite.</div>
-  return <><div ref={containerRef} className="h-full min-h-80 w-full" aria-label="Interactive map of search results" />{selectedPlace && renderSelectedPlace && createPortal(renderSelectedPlace(selectedPlace), popupContent)}</>
+  if (!mapboxToken) return <div role="status" className="grid h-full min-h-80 place-items-center bg-sky-50 p-6 text-center text-slate-700">{text('Map setup pending: add a public Mapbox token to client/.env and restart Vite.')}</div>
+  return <><div ref={containerRef} className="h-full min-h-80 w-full" aria-label={text('Interactive map of search results')} />{selectedPlace && renderSelectedPlace && createPortal(renderSelectedPlace(selectedPlace), popupContent)}</>
 }
