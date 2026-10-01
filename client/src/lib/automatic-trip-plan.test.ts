@@ -26,7 +26,7 @@ it('replans one day with other-day places excluded and fixed stops intact', asyn
 it('preserves the time window and walking limits when expanding to five stops', async () => {
   request.mockClear()
   const ids = ['p1', 'p2', 'p3', 'p4', 'p5']
-  request.mockResolvedValueOnce({ days: [{ date: '2028-10-02', place_ids: ids }], places: ids.map(id => ({ id, name: id })) })
+  request.mockResolvedValueOnce({ days: [{ date: '2028-10-02', place_ids: ids }], places: ids.map(id => ({ id, name: id })), alternates: [{ id: 'extra', name: 'Extra', category: 'tourism.sights', latitude: 45.46, longitude: 9.19 }] })
     .mockResolvedValueOnce({ preview: { day_date: '2028-10-02', items: [] } })
   const settings = initialDayPlanSettings(['art'], 'balanced')
   settings.constraints.startTime = '10:00'
@@ -39,6 +39,7 @@ it('preserves the time window and walking limits when expanding to five stops', 
   expect(selection.max_walking_km).toBe(3)
   expect(day.allow_walking_review).toBe(true)
   expect(day.time_preferences).toBe(settings.preferences)
+  expect(request).toHaveBeenCalledTimes(2)
 })
 
 it('keeps relaxed pace and balances completed days only after checking both new walking routes', async () => {
@@ -120,6 +121,69 @@ it('returns a helpful empty discovery result without attempting a day schedule',
   expect(result.plans).toEqual([])
   expect(result.availability_notice).toContain('another area')
   expect(request).toHaveBeenCalledTimes(1)
+})
+
+it.each([2.5, 4, 6])('fills a short default day with verified stops under the %s km daily limit', async maxWalkingKm => {
+  request.mockReset()
+  const selected = Array.from({ length: 5 }, (_, index) => ({ id: `selected-${index}`, name: `Selected ${index}`, category: 'tourism.sights', latitude: 45.46, longitude: 9.19 }))
+  const alternates = Array.from({ length: 3 }, (_, index) => ({ id: `extra-${index}`, name: `Extra ${index}`, category: 'tourism.sights', latitude: 45.461 + index * 0.001, longitude: 9.191 }))
+  const calls: { place_ids: string[]; constraints: { maxWalkingKm: number }; allow_fewer: boolean; allow_walking_review: boolean }[] = []
+  request.mockImplementation(async (_session, path, options) => {
+    if (path.endsWith('/select-places')) return { days: [{ date: trip.days[0].date, place_ids: selected.map(place => place.id) }], places: selected, alternates } as never
+    const body = JSON.parse(String(options?.body)) as typeof calls[number]
+    calls.push(body)
+    return { preview: { day_date: trip.days[0].date, items: body.place_ids.map(id => ({ place_id: id, latitude: 45.46, longitude: 9.19, duration_minutes: 45 })), route: { distanceMeters: body.place_ids.length === 5 ? 900 : maxWalkingKm * 1000 - 100, durationSeconds: 900 }, route_unavailable: false, schedule_review: { status: 'feasible', note: 'Fits.' } } } as never
+  })
+  const result = await buildAutomaticTripPlan({} as Session, trip, ['sights'], 'balanced', [], [], undefined, [], {}, maxWalkingKm)
+  expect(result.plans[0].items).toHaveLength(8)
+  expect(result.places).toHaveLength(8)
+  expect(calls).toHaveLength(2)
+  expect(calls[1]).toMatchObject({ constraints: { maxWalkingKm }, allow_fewer: false, allow_walking_review: false })
+})
+
+it('keeps a verified shorter day when adding stops would exceed its walking limit', async () => {
+  request.mockReset()
+  const selected = Array.from({ length: 5 }, (_, index) => ({ id: `selected-${index}`, name: `Selected ${index}`, category: 'tourism.sights', latitude: 45.46, longitude: 9.19 }))
+  const alternates = Array.from({ length: 3 }, (_, index) => ({ id: `extra-${index}`, name: `Extra ${index}`, category: 'tourism.sights', latitude: 45.461, longitude: 9.191 }))
+  request.mockImplementation(async (_session, path, options) => {
+    if (path.endsWith('/select-places')) return { days: [{ date: trip.days[0].date, place_ids: selected.map(place => place.id) }], places: selected, alternates } as never
+    const body = JSON.parse(String(options?.body)) as { place_ids: string[] }
+    return { preview: { day_date: trip.days[0].date, items: body.place_ids.map(id => ({ place_id: id, latitude: 45.46, longitude: 9.19, duration_minutes: 45 })), route: { distanceMeters: body.place_ids.length === 5 ? 900 : 2600, durationSeconds: 900 }, route_unavailable: false, schedule_review: { status: 'feasible', note: 'Fits.' } } } as never
+  })
+  const result = await buildAutomaticTripPlan({} as Session, trip, ['sights'], 'balanced', [], [], undefined, [], {}, 2.5)
+  expect(result.plans[0].items).toHaveLength(5)
+  expect(result.places).toHaveLength(5)
+})
+
+it('does not repeat an alternate across two days while filling both days', async () => {
+  request.mockReset()
+  const dates = ['2028-10-02', '2028-10-03']
+  const selected = Array.from({ length: 10 }, (_, index) => ({ id: `selected-${index}`, name: `Selected ${index}`, category: 'tourism.sights', latitude: 45.46, longitude: 9.19 }))
+  const alternates = Array.from({ length: 6 }, (_, index) => ({ id: `extra-${index}`, name: `Extra ${index}`, category: 'tourism.sights', latitude: 45.461, longitude: 9.191 }))
+  request.mockImplementation(async (_session, path, options) => {
+    if (path.endsWith('/select-places')) return { days: dates.map((date, index) => ({ date, place_ids: selected.slice(index * 5, index * 5 + 5).map(place => place.id) })), places: selected, alternates } as never
+    const body = JSON.parse(String(options?.body)) as { day_date: string; place_ids: string[] }
+    return { preview: { day_date: body.day_date, items: body.place_ids.map(id => ({ place_id: id, latitude: 45.46, longitude: 9.19, duration_minutes: 45 })), route: { distanceMeters: 1500, durationSeconds: 900 }, route_unavailable: false, schedule_review: { status: 'feasible', note: 'Fits.' } } } as never
+  })
+  const result = await buildAutomaticTripPlan({} as Session, { ...trip, days: dates.map((date, index) => ({ date, day_number: index + 1 })) }, ['sights'], 'balanced', [], [], undefined, [], {}, 4)
+  expect(result.plans.map(plan => plan.items.length)).toEqual([8, 8])
+  expect(new Set(result.plans.flatMap(plan => plan.items.map(item => item.place_id))).size).toBe(16)
+  expect(result.places).toHaveLength(16)
+})
+
+it('can retry a smaller verified subset after the initial walking reduction', async () => {
+  request.mockReset()
+  const places = Array.from({ length: 8 }, (_, index) => ({ id: `place-${index}`, name: `Place ${index}`, category: 'tourism.sights', latitude: 45.46, longitude: 9.19 }))
+  request.mockImplementation(async (_session, path, options) => {
+    if (path.endsWith('/select-places')) return { days: [{ date: trip.days[0].date, place_ids: places.map(place => place.id) }], places } as never
+    const body = JSON.parse(String(options?.body)) as { place_ids: string[]; allow_fewer: boolean }
+    const ids = body.allow_fewer ? body.place_ids.slice(0, 5) : body.place_ids
+    return { preview: { day_date: trip.days[0].date, items: ids.map(id => ({ place_id: id, latitude: 45.46, longitude: 9.19, duration_minutes: 45 })), route: { distanceMeters: ids.length === 8 ? 2600 : 900, durationSeconds: 900 }, route_unavailable: false, schedule_review: { status: 'feasible', note: 'Fits.' } } } as never
+  })
+  const result = await buildAutomaticTripPlan({} as Session, trip, ['sights'], 'balanced', [], [], undefined, [], {}, 2.5)
+  expect(result.plans[0].items).toHaveLength(7)
+  expect(result.plans[0].route?.distanceMeters).toBe(900)
+  expect(result.places).toHaveLength(7)
 })
 it('schedules a single verified sparse place and carries the partial-availability explanation', async () => {
   request.mockClear()

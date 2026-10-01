@@ -538,7 +538,7 @@ it('shows an unsaved proposal and applies it only after explicit confirmation', 
   const fetchMock = jest.fn().mockImplementation(async (url: string) => {
     if (url.endsWith('/api/trips?page=1')) return { ok: true, json: async () => ({ trips: [{ id: 'trip-a', title: 'Barcelona break', destination_name: 'Barcelona', destination_country: null, start_date: '2026-10-01', end_date: '2026-10-04' }] }) }
     if (url.endsWith('/api/trips/trip-a/itinerary')) return { ok: true, json: async () => ({ trip: { revision: 0 }, days: [{ id: 'day-a', date: '2026-10-01', day_number: 1, items: [] }] }) }
-    if (url.endsWith('/api/ai/itinerary/proposals')) return { ok: true, json: async () => ({ proposal: { id: 'proposal-a', expires_at: '2026-10-01T12:00:00Z', items: [{ favorite_id: 'place-a', name: 'City museum', address: null, latitude: null, longitude: null, start_time: '09:00', duration_minutes: 60 }] } }) }
+    if (url.endsWith('/api/ai/itinerary/proposals')) return { ok: true, json: async () => ({ proposal: { id: 'proposal-a', expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), items: [{ favorite_id: 'place-a', name: 'City museum', address: null, latitude: null, longitude: null, start_time: '09:00', duration_minutes: 60 }] } }) }
     return { ok: true, json: async () => ({ proposal: { status: 'applied' } }) }
   })
   global.fetch = fetchMock

@@ -11,13 +11,14 @@ export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTri
   const selection = { destination_id: trip.destination.id, destination_name: trip.destination.name,
     destination_country: trip.destination.country, start_date: trip.days[0].date,
     end_date: trip.days[trip.days.length - 1].date }
-  const choice = await authenticatedRequest<{ places: DiscoveryPlace[]; days: { date: string; place_ids: string[] }[]; availability_notice?: string }>(session, '/api/ai/new-trip/select-places', {
+  const choice = await authenticatedRequest<{ places: DiscoveryPlace[]; alternates?: DiscoveryPlace[]; days: { date: string; place_ids: string[] }[]; availability_notice?: string }>(session, '/api/ai/new-trip/select-places', {
     method: 'POST', body: JSON.stringify({ ...selection, origin: originRequest(trip.origin), interests, pace, max_walking_km: Math.min(maxWalkingKm, ...Object.values(daySettings).map(settings => settings.constraints.maxWalkingKm ?? maxWalkingKm)), fixed_stops: fixedStops, excluded_place_ids: excludedPlaceIds, ...(targetStopsPerDay ? { target_stops_per_day: targetStopsPerDay } : {}), ...(requiredStops.length ? { required_stops: requiredStops } : {}) }),
   })
+  const availablePlaces = [...choice.places, ...(choice.alternates ?? [])]
   const settings = initialDayPlanSettings(interests, pace)
   const plans: DayPlanPreview[] = []
   async function previewDay(date: string, placeIds: string[], allowFewer: boolean, allowWalkingReview: boolean) {
-    const places = placeIds.map(id => choice.places.find(place => place.id === id)).filter((place): place is DiscoveryPlace => Boolean(place))
+    const places = placeIds.map(id => availablePlaces.find(place => place.id === id)).filter((place): place is DiscoveryPlace => Boolean(place))
     const requested = daySettings[date] ?? settings
     const constraints = { ...requested.constraints, maxWalkingKm: requested.constraints.maxWalkingKm ?? maxWalkingKm }
     const meals = places.filter(place => place.category?.startsWith('catering.restaurant'))
@@ -43,6 +44,28 @@ export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTri
   }
   const workload = (plan: DayPlanPreview) => plan.items.reduce((minutes, item) => minutes + item.duration_minutes, 0) + (plan.route?.durationSeconds ?? 0) / 60
   const matches = (plan: DayPlanPreview, ids: string[]) => plan.items.length === ids.length && ids.every(id => plan.items.some(item => item.place_id === id))
+  if (targetStopsPerDay === undefined && availablePlaces.length > plans.reduce((count, plan) => count + plan.items.length, 0)) {
+    const used = new Set(plans.flatMap(plan => plan.items.map(item => item.place_id)))
+    for (let index = 0; index < plans.length; index++) {
+      const current = plans[index]
+      if (current.items.length >= 8 || !routeVerified(current)) continue
+      const center = current.items.reduce((point, item) => ({ latitude: point.latitude + item.latitude / current.items.length, longitude: point.longitude + item.longitude / current.items.length }), { latitude: 0, longitude: 0 })
+      const nearby = availablePlaces.filter(place => !used.has(place.id) && !place.category?.startsWith('catering.'))
+        .sort((a, b) => Math.hypot(a.latitude - center.latitude, a.longitude - center.longitude) - Math.hypot(b.latitude - center.latitude, b.longitude - center.longitude))
+      const missing = Math.min(8 - current.items.length, nearby.length)
+      const sizes = [...new Set([missing, Math.ceil(missing / 2), 1])].filter(size => size > 0)
+      for (const size of sizes) {
+        const ids = [...current.items.map(item => item.place_id), ...nearby.slice(0, size).map(place => place.id)]
+        try {
+          const next = await previewDay(current.day_date, ids, false, false)
+          if (!matches(next, ids) || !routeVerified(next)) continue
+          plans[index] = next
+          nearby.slice(0, size).forEach(place => used.add(place.id))
+          break
+        } catch { /* Keep the original verified day if more visits cannot be scheduled and routed. */ }
+      }
+    }
+  }
   if (targetStopsPerDay === undefined && plans.length > 1 && spread() > 1) {
     const reserved = new Set([...fixedStops, ...requiredStops].map(stop => stop.place_id))
     let attempts = 0
@@ -89,6 +112,6 @@ export async function buildAutomaticTripPlan(session: Session, trip: VerifiedTri
     }
     if (spread() > 1 && balanceNotice?.startsWith('I moved')) balanceNotice = 'I moved some flexible stops after checking their routes and times. The remaining days are uneven because no further transfer has been verified; review them in Plan.'
   }
-  const selected = plans.flatMap(plan => plan.items.map(item => choice.places.find(place => place.id === item.place_id)).filter((place): place is DiscoveryPlace => Boolean(place)))
+  const selected = plans.flatMap(plan => plan.items.map(item => availablePlaces.find(place => place.id === item.place_id)).filter((place): place is DiscoveryPlace => Boolean(place)))
   return { places: selected, plans, availability_notice: choice.availability_notice, balance_notice: balanceNotice }
 }

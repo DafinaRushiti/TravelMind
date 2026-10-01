@@ -26,6 +26,19 @@ it('accepts official matched venue and heritage sources without requiring coordi
   const mosque = { ...place, title: 'Sinan Pasha Mosque', destination: 'Prizren', category: 'religion', website: null }
   expect(matchWebGuideSources(result({ title: 'Sinan Pasha Mosque', url: 'https://culturalbridgepz.org/en/mosque/', content: 'Sinan Pasha Mosque in Prizren, Kosovo has a stone staircase and a dome with floral paintings.' }), mosque)).toHaveLength(1)
 })
+it('accepts a distinctive exact-name page in the right city, while rejecting ambiguous namesakes', () => {
+  const marker = { ...place, title: 'Francesc Layret: la lluita contra la injustícia social', destination: 'Barcelona', category: 'tourism.sights' }
+  const page = { title: 'Francesc Layret: la lluita contra la injusticia social / the fight against social injustice Historical Marker', url: 'https://www.hmdb.org/m.asp?m=216938', content: 'Francesc Layret: la lluita contra la injusticia social is a historical marker on Carrer de Balmes 26 in Barcelona, Spain.' }
+  expect(matchWebGuideSources(result(page), marker)).toMatchObject([{ license: 'Place-matched web page · www.hmdb.org' }])
+  expect(matchWebGuideSources(result({ ...page, content: page.content.replace('Barcelona', 'Madrid') }), marker)).toEqual([])
+  expect(matchWebGuideSources(result({ ...page, title: 'Nearby markers in Barcelona' }), marker)).toEqual([])
+  expect(matchWebGuideSources(result({ ...page, title: 'Aurora Restaurant | Barcelona', content: 'Aurora Restaurant in Barcelona serves local food.' }), { ...place, destination: 'Barcelona' })).toEqual([])
+})
+it('requires matching street details for a short name on an unreviewed page', () => {
+  const page = { title: 'Aurora | Pristina', url: 'https://example.org/aurora', content: 'Aurora is on Mother Teresa Boulevard in Pristina, Kosovo. It is a local restaurant.' }
+  expect(matchWebGuideSources(result(page), place)).toMatchObject([{ license: 'Place-matched web page · example.org' }])
+  expect(matchWebGuideSources(result({ ...page, content: page.content.replace('Mother Teresa Boulevard', 'Another Street') }), place)).toEqual([])
+})
 it('does not use general chain history as branch information without branch address evidence', () => {
   const source = { ...listing, url: 'https://aurora.example/history', content: 'Aurora is a restaurant chain in Pristina with branches in several cities. It was founded many years ago.' }
   expect(matchWebGuideSources(result(source), { ...place, website: 'https://aurora.example' })).toEqual([])
@@ -43,7 +56,7 @@ it('coalesces repeat searches, caches matched sources and bounds provider search
   expect(await retrieveWebGuideSources(input)).toHaveLength(1)
   expect(fetchAiProvider).toHaveBeenCalledTimes(1)
   const body = JSON.parse(String(jest.mocked(fetchAiProvider).mock.calls[0][0].body))
-  expect(body).toMatchObject({ max_tool_calls: 1, tools: [{ parameters: { engine: 'exa', max_uses: 1, max_results: 5 } }] })
+  expect(body).toMatchObject({ max_tool_calls: 1, tools: [{ parameters: { engine: 'exa', max_uses: 1, max_results: 10, max_total_results: 10 } }] })
 })
 it('keeps missing-source fallback on outage and can disable paid search', async () => {
   jest.mocked(fetchAiProvider).mockRejectedValue(new Error('Unavailable'))

@@ -200,6 +200,37 @@ it('defaults to eight verified stops with two meals, one coffee and five sights'
   }
 })
 
+it('offers unused verified non-meal places to fill short default days without repeating selected stops', async () => {
+  const key = process.env.OPENROUTER_API_KEY
+  const model = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_API_KEY = 'test'
+  process.env.OPENROUTER_MODEL = 'test'
+  const dates = ['2028-10-02', '2028-10-03']
+  const options = Array.from({ length: 16 }, (_, index) => ({ ...places[1], id: `candidate-${index}`, category: index < 4 ? 'catering.restaurant' : index < 6 ? 'catering.cafe' : 'tourism.sights' }))
+  try {
+    jest.spyOn(previewService, 'previewTrip').mockResolvedValue({ destination: { id: 'city-1', name: 'Milan', country: 'Italy', latitude: 45.46, longitude: 9.19, provider: 'Mapbox', timezone: 'Europe/Rome' }, days: dates.map((date, index) => ({ date, day_number: index + 1 })), saved: false })
+    jest.spyOn(toolService, 'executeAiTool').mockImplementation(async (_auth, call) => {
+      const parsed = toolService.aiToolRequestSchema.parse(call)
+      if (parsed.name !== 'discover_destination_places') throw new Error('Wrong tool')
+      const category = parsed.arguments.category === 'restaurants' ? 'catering.restaurant' : parsed.arguments.category === 'cafes' ? 'catering.cafe' : 'tourism.sights'
+      return { tool: parsed.name, places: options.filter(place => place.category === category), destination: {} } as never
+    })
+    jest.spyOn(aiProvider, 'fetchAiProvider').mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ days: [
+      { date: dates[0], place_ids: ['p1', 'p2', 'p5', 'p7', 'p8'] },
+      { date: dates[1], place_ids: ['p3', 'p4', 'p6', 'p9', 'p10'] },
+    ] }) } }] }) } as Response)
+    const result = await selectAutomaticTripPlaces({ userId: 'user', db: {} } as AuthContext, { destination_id: 'city-1', destination_name: 'Milan', destination_country: 'Italy', start_date: dates[0], end_date: dates[1], interests: [], pace: 'balanced' })
+    expect(result.days.map(day => day.place_ids.length)).toEqual([5, 5])
+    expect(result.alternates).toHaveLength(6)
+    expect(result.alternates?.every(place => place.category.startsWith('tourism.sights'))).toBe(true)
+    expect(result.alternates?.every(place => !result.places.some(selected => selected.id === place.id))).toBe(true)
+  } finally {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key
+    if (model === undefined) delete process.env.OPENROUTER_MODEL; else process.env.OPENROUTER_MODEL = model
+    jest.restoreAllMocks()
+  }
+})
+
 
 it('offers a single verified place for a three-day sparse destination without repeating it', () => {
   expect(recoverSparseSelection(['2026-10-01', '2026-10-02', '2026-10-03'], [places[1]], 8)).toEqual([{ date: '2026-10-01', place_ids: ['sight-1'] }])

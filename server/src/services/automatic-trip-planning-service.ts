@@ -154,6 +154,10 @@ export async function selectAutomaticTripPlaces(auth: AuthContext, input: TripPr
       category: place.category ?? '', address: place.address, provider: 'Geoapify' as const, attribution: '© OpenStreetMap contributors · Geoapify' }
   }))
   const candidates = [...new Map([...fixedPlaces, ...discovered.flat()].filter(place => !excluded.has(place.id)).map(place => [place.id, place])).values()]
+  const remainingFlexiblePlaces = (days: { place_ids: string[] }[]) => {
+    const selected = new Set(days.flatMap(day => day.place_ids))
+    return candidates.filter(place => !selected.has(place.id) && !place.category.startsWith('catering.')).slice(0, limit * preview.days.length)
+  }
   const counts = ['catering.restaurant', 'catering.cafe', 'tourism.sights'].map(prefix => candidates.filter(place => place.category.startsWith(prefix)).length)
   const neededMix = requestedMix ? [requestedMix.meals, requestedMix.cafes, requestedMix.sights] : input.target_stops_per_day === undefined ? [2, 1, 0] : null
   const sparse = !candidates.length || (input.target_stops_per_day !== undefined && candidates.length < limit * preview.days.length) || Boolean(neededMix?.some((count, index) => counts[index] < count * preview.days.length))
@@ -197,14 +201,14 @@ export async function selectAutomaticTripPlaces(auth: AuthContext, input: TripPr
         return categories.filter(category => category.startsWith('catering.restaurant')).length !== 2
           || categories.filter(category => category.startsWith('catering.cafe')).length !== 1
       })) throw new AutomaticTripPlanError('INVALID_OUTPUT')
-      return { days, places: candidates.filter(place => days.some(day => day.place_ids.includes(place.id))) }
+      return { days, places: candidates.filter(place => days.some(day => day.place_ids.includes(place.id))), alternates: input.target_stops_per_day === undefined ? remainingFlexiblePlaces(days) : [] }
     } catch {
       console.info(JSON.stringify({ event: 'automatic_selection_invalid', attempt: attempt + 1, days: preview.days.length, candidates: candidates.length }))
       if (signal?.aborted) throw new AutomaticTripPlanError('INVALID_OUTPUT')
       if (attempt === 1) {
         if (input.target_stops_per_day !== undefined) throw new AutomaticTripPlanError('INVALID_OUTPUT')
         const days = recoverDefaultSelection(preview.days.map(day => day.date), candidates, limit, fixedStops, requiredStops)
-        return { days, places: candidates.filter(place => days.some(day => day.place_ids.includes(place.id))) }
+        return { days, places: candidates.filter(place => days.some(day => day.place_ids.includes(place.id))), alternates: input.target_stops_per_day === undefined ? remainingFlexiblePlaces(days) : [] }
       }
     }
   }
