@@ -30,3 +30,19 @@ it.each(['openai/gpt-5-nano', 'openai/gpt-5-mini'])('omits unsupported temperatu
     log.mockRestore()
   }
 })
+
+it('preserves temperature for GPT-4o-mini', async () => {
+  const previousModel = process.env.OPENROUTER_MODEL
+  process.env.OPENROUTER_MODEL = 'openai/gpt-4o-mini'
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ status: 200 } as Response)
+  const log = jest.spyOn(console, 'info').mockImplementation(() => undefined)
+  try {
+    await fetchAiProvider({ method: 'POST', body: JSON.stringify({ model: 'openai/gpt-4o-mini', temperature: 0.2 }) })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ model: 'openai/gpt-4o-mini', temperature: 0.2 })
+  } finally {
+    if (previousModel === undefined) delete process.env.OPENROUTER_MODEL
+    else process.env.OPENROUTER_MODEL = previousModel
+    fetchMock.mockRestore()
+    log.mockRestore()
+  }
+})

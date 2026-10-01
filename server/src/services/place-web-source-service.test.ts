@@ -39,6 +39,14 @@ it('requires matching street details for a short name on an unreviewed page', ()
   expect(matchWebGuideSources(result(page), place)).toMatchObject([{ license: 'Place-matched web page · example.org' }])
   expect(matchWebGuideSources(result({ ...page, content: page.content.replace('Mother Teresa Boulevard', 'Another Street') }), place)).toEqual([])
 })
+it('accepts an alternate artwork title only with the saved name, city and street number', () => {
+  const monument = { ...place, title: 'A les víctimes dels bombardeigs de 1938', destination: 'Barcelona', country: 'Spain', address: 'Gran Via de les Corts Catalanes, 595-599, 08007 Barcelona, Spain', category: 'tourism.sights' }
+  const page = { title: 'Escultura Encaix - Barcelona', url: 'https://www.poblesdecatalunya.cat/element.php?e=16628', content: 'Escultura dedicada a les víctimes dels bombardeigs de 1938, situada a Gran Via de les Corts Catalanes, 595, Barcelona. Obra de Margarita Andreu.' }
+  expect(matchWebGuideSources(result(page), monument)).toHaveLength(1)
+  expect(matchWebGuideSources(result({ ...page, content: page.content.replace('595', '616') }), monument)).toEqual([])
+  expect(matchWebGuideSources(result({ ...page, title: 'Cinema Coliseum - Barcelona' }), monument)).toEqual([])
+  expect(matchWebGuideSources(result({ ...page, title: 'Remembering the 1938 bombing' }), monument)).toEqual([])
+})
 it('does not use general chain history as branch information without branch address evidence', () => {
   const source = { ...listing, url: 'https://aurora.example/history', content: 'Aurora is a restaurant chain in Pristina with branches in several cities. It was founded many years ago.' }
   expect(matchWebGuideSources(result(source), { ...place, website: 'https://aurora.example' })).toEqual([])
@@ -57,6 +65,7 @@ it('coalesces repeat searches, caches matched sources and bounds provider search
   expect(fetchAiProvider).toHaveBeenCalledTimes(1)
   const body = JSON.parse(String(jest.mocked(fetchAiProvider).mock.calls[0][0].body))
   expect(body).toMatchObject({ max_tool_calls: 1, tools: [{ parameters: { engine: 'exa', max_uses: 1, max_results: 10, max_total_results: 10 } }] })
+  expect(JSON.parse(body.messages[1].content).searchQuery).toBe('"Aurora" Pristina cache-test')
 })
 it('keeps missing-source fallback on outage and can disable paid search', async () => {
   jest.mocked(fetchAiProvider).mockRejectedValue(new Error('Unavailable'))

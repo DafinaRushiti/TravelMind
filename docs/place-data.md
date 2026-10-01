@@ -106,6 +106,10 @@ Live source and explanation checks on 2026-09-27 matched Aurora in Pristina, Sin
 
 Source-matching follow-up (2026-10-01): a live GPT-5 Mini/Exa request for the Barcelona Francesc Layret marker returned an exact-name marker page with a Barcelona excerpt, but the old fixed publisher list rejected it. The backend now also accepts a public HTTPS page when its title starts with the full stop name and its citation excerpt identifies the city, provided the name has at least three substantive words or the excerpt also matches two saved street details. These pages are labelled “Place-matched web page”; their claims remain attributed source accounts, not independently verified facts. Short names without street evidence still require an approved venue, tourism or listing publisher, and similar nearby businesses remain rejected. This improves coverage but does not guarantee sources for most places; live multi-city coverage is still unmeasured.
 
+A second Barcelona stop exposed an alternate artwork title: `A les víctimes dels bombardeigs de 1938` appears in a cited page titled `Escultura Encaix`. For non-catering artwork or memorial pages, the matcher now permits that different title only when the excerpt contains the saved full name, city, distinctive street words and street number. A nearby venue page or wrong house number is rejected. This remains an attributed source account and does not make unrelated articles about the 1938 bombings evidence for the exact monument.
+
+The OpenRouter search request now supplies an explicit quoted place name, city and street query. A live GPT-4o-mini check for the 1938 bombing memorial returned the relevant `Escultura Encaix` citation after the earlier broad-topic query returned unrelated bombing pages. The app still validates citation identity before using its excerpt; this check is one live example, not a multi-city coverage result.
+
 Provider contract: [OpenRouter web-search server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search).
 
 ## Google photo cards, 2026-09-30
