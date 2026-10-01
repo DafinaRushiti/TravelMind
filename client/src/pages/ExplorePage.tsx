@@ -17,8 +17,9 @@ import { useUiCopy } from '../lib/ui-copy'
 interface Destination { id: string; name: string; country: string | null; longitude: number; latitude: number }
 interface Coordinates { longitude: number; latitude: number }
 interface Place { id: string; name: string; latitude: number; longitude: number; category: string; address: string | null; attribution: string }
-type Category = 'sights' | 'restaurants' | 'cafes' | 'parks'
-const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks']
+type Category = 'sights' | 'restaurants' | 'cafes' | 'parks' | 'shopping' | 'museums' | 'beaches'
+const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']
+const categoryLabel = (value: Category) => value === 'museums' ? 'Museums & culture' : value === 'beaches' ? 'Beaches' : value
 
 export function ExplorePage({ session }: { session: Session }) {
   const text = useUiCopy()
@@ -88,7 +89,7 @@ export function ExplorePage({ session }: { session: Session }) {
     {destinations.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{destinations.error.message}</p>}
     {destinations.data && <div className="max-w-2xl rounded-xl border border-slate-200 bg-white p-3" aria-label={text("Destination results")}>{destinations.data.destinations.length === 0 ? <p className="p-2 text-slate-600">{text('No matching city found.')}</p> : destinations.data.destinations.map(value => <Button key={value.id} type="button" variant="ghost" className="block w-full text-left" onClick={() => choose(value)}>{value.name}{value.country ? `, ${value.country}` : ''}</Button>)}</div>}
 
-    <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label={text('Place category')}>{categories.map(value => <Button key={value} type="button" variant={category === value ? 'secondary' : 'outline'} aria-pressed={category === value} onClick={() => chooseCategory(value)} className="h-11 shrink-0 rounded-xl capitalize">{text(value)}</Button>)}</div>
+    <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label={text('Place category')}>{categories.map(value => <Button key={value} type="button" variant={category === value ? 'secondary' : 'outline'} aria-pressed={category === value} onClick={() => chooseCategory(value)} className="h-11 shrink-0 rounded-xl capitalize">{text(categoryLabel(value))}</Button>)}</div>
     {savedMessage && <p role="status" className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{savedMessage}</p>}
     {save.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{save.error.message}</p>}
     {addPlace && <AddPlaceToTrip key={addPlace.id} session={session} placeId={addPlace.id} placeName={addPlace.name} onClose={() => setAddPlaceId(null)} />}

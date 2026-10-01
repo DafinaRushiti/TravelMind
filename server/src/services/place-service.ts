@@ -11,11 +11,13 @@ const responseSchema = z.object({ features: z.array(z.object({ properties: prope
 export const placeCategories = {
   sights: 'tourism.sights', restaurants: 'catering.restaurant',
   cafes: 'catering.cafe', parks: 'leisure.park', shopping: 'commercial.shopping_mall',
+  museums: 'entertainment.museum,entertainment.culture',
+  beaches: 'beach',
 } as const
 export type PlaceCategory = keyof typeof placeCategories
 
 function specificCategory(categories: string[]) {
-  const supported = categories.filter(category => Object.values(placeCategories).some(parent => category === parent || category.startsWith(`${parent}.`)))
+  const supported = categories.filter(category => Object.values(placeCategories).some(value => value.split(',').some(parent => category === parent || category.startsWith(`${parent}.`))))
   return [...(supported.length ? supported : categories)].sort((a, b) => b.split('.').length - a.split('.').length)[0]
 }
 
@@ -63,7 +65,7 @@ export async function searchNamedPlaces(lon: number, lat: number, name: string) 
   const query = name.trim()
   if (query.length < 2 || query.length > 160) throw new PlaceProviderError('NOT_FOUND')
   const url = new URL('https://api.geoapify.com/v2/places')
-  url.searchParams.set('categories', 'tourism,catering,entertainment,commercial,leisure,religion')
+  url.searchParams.set('categories', 'tourism,catering,entertainment,commercial,leisure,religion,beach')
   url.searchParams.set('name', query)
   url.searchParams.set('filter', `circle:${lon},${lat},25000`)
   url.searchParams.set('bias', `proximity:${lon},${lat}`)

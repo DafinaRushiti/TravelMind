@@ -26,3 +26,12 @@ it('shows verified candidates and keeps inclusion in an unsaved preview', async 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/places/discover', expect.objectContaining({ method: 'POST', body: JSON.stringify({ destination_id: 'city-1', destination_name: 'Barcelona', destination_country: 'Spain', start_date: '2028-02-28', end_date: '2028-02-28', category: 'sights' }) })))
   expect(fetchMock.mock.calls.filter(([url]: [string]) => url.endsWith('/api/places/discover'))).toHaveLength(1)
 })
+
+it.each([['Museums & culture', 'museums'], ['Beaches', 'beaches']])('discovers %s without saving a trip', async (label, category) => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ places: [] }) })
+  global.fetch = fetchMock
+  render(<QueryClientProvider client={new QueryClient()}><TripPlaceDiscovery session={session} preview={preview} included={[]} onInclude={jest.fn()} onView={jest.fn()} onOptions={jest.fn()} /></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/places/discover', expect.objectContaining({ body: expect.stringContaining(`"category":"${category}"`) })))
+  expect(screen.getByText(/No more .* found near this city center/)).toBeInTheDocument()
+})

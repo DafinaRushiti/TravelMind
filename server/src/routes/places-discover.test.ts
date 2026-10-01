@@ -32,3 +32,10 @@ it('rejects malformed input before calling providers', async () => {
   expect(response.status).toBe(400)
   expect(preview).not.toHaveBeenCalled()
 })
+
+it.each(['museums', 'beaches'])('accepts %s only after destination verification', async category => {
+  jest.spyOn(previewService, 'previewTrip').mockResolvedValue({ destination: { id: 'city-1', name: 'Barcelona', country: 'Spain', latitude: 41.39, longitude: 2.17, provider: 'Mapbox', timezone: 'Europe/Madrid' }, days: [], saved: false })
+  const search = jest.spyOn(placeService, 'searchPlaces').mockResolvedValue({ places: [] })
+  expect((await request(app).post('/api/places/discover').send({ ...body, category })).status).toBe(200)
+  expect(search).toHaveBeenCalledWith(2.17, 41.39, category)
+})

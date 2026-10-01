@@ -106,7 +106,7 @@ export async function askAiGuideWithDiscovery(
     catch { throw new AiProviderError('UNAVAILABLE') }
     const args = z.object({
       destination_id: z.string(), destination_name: z.string(), destination_country: z.string().nullable(),
-      start_date: z.string(), end_date: z.string(), category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
+      start_date: z.string(), end_date: z.string(), category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']),
     }).strict().safeParse(argumentsValue)
     if (!args.success || Object.entries(selection).some(([field, value]) => args.data[field as keyof VerifiedChatDestination] !== value)) throw new AiProviderError('UNAVAILABLE')
     const result = await executeAiTool(auth, { name: 'discover_destination_places', arguments: args.data })

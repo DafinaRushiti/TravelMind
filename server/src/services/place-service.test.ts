@@ -5,6 +5,8 @@ describe('Geoapify place search', () => {
     ['restaurants', ['catering', 'catering.restaurant', 'catering.restaurant.japanese'], 'catering.restaurant.japanese'],
     ['cafes', ['catering', 'catering.cafe'], 'catering.cafe'],
     ['sights', ['tourism', 'tourism.sights', 'tourism.sights.monument'], 'tourism.sights.monument'],
+    ['museums', ['entertainment', 'entertainment.culture', 'entertainment.culture.gallery'], 'entertainment.culture.gallery'],
+    ['beaches', ['beach', 'beach.beach_resort'], 'beach.beach_resort'],
   ] as const)('retains specific provider categories for %s', async (category, categories, expected) => {
     process.env.GEOAPIFY_API_KEY = 'test-key'
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [{ properties: { place_id: 'verified', feature_type: 'details', name: 'Verified place', lat: 35.68, lon: 139.69, categories } }] }) } as Response)
@@ -37,6 +39,15 @@ describe('Geoapify place search', () => {
     expect(query.searchParams.get('filter')).toBe('circle:2.17,41.4,2000')
     expect(query.searchParams.get('limit')).toBe('20')
     expect(options?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it.each([['museums', 'entertainment.museum,entertainment.culture'], ['beaches', 'beach']])('uses the precise Geoapify filter for %s', async (category, expected) => {
+    process.env.GEOAPIFY_API_KEY = 'test-key'
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response)
+    await searchPlaces(2.17, 41.4, category as 'museums' | 'beaches')
+    const url = fetchMock.mock.calls[0][0] as URL
+    expect(url.searchParams.get('categories')).toBe(expected)
+    expect(url.searchParams.get('limit')).toBe('20')
   })
 
   it('shows a provider English name for Japanese places while preserving the place ID', async () => {

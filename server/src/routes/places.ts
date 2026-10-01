@@ -14,9 +14,9 @@ import { previewTrip } from '../services/trip-preview-service'
 const querySchema = z.object({
   lon: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-180).max(180)),
   lat: z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(-90).max(90)),
-  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
+  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']),
 }).strict()
-const tripSearchQuery = z.object({ category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']) }).strict()
+const tripSearchQuery = z.object({ category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']) }).strict()
 
 export const placesRouter = Router()
 placesRouter.get('/trip/:tripId', requireAuth, async (request, response) => {
@@ -42,7 +42,7 @@ const discoverySchema = z.object({
   destination_country: z.string().max(120).nullable(),
   start_date: z.string().min(10).max(10),
   end_date: z.string().min(10).max(10),
-  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping']),
+  category: z.enum(['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']),
 }).strict()
 
 placesRouter.post('/discover', requireAuth, async (request, response) => {

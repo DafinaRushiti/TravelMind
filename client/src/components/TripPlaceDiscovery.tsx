@@ -8,8 +8,8 @@ import type { VerifiedTripPreview } from './TripDestinationPreview'
 import { useLanguage, type TranslationKey } from '../lib/language'
 
 export type DiscoveryPlace = { id: string; name: string; originalName?: string | null; latitude: number; longitude: number; category: string; address: string | null; provider: 'Geoapify'; attribution: string }
-type Category = 'sights' | 'restaurants' | 'cafes' | 'parks' | 'shopping'
-const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks', 'shopping']
+type Category = 'sights' | 'restaurants' | 'cafes' | 'parks' | 'shopping' | 'museums' | 'beaches'
+const categories: Category[] = ['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches']
 
 export function TripPlaceDiscovery({ session, preview, included, onInclude, onView, onOptions }: {
   session: Session; preview: VerifiedTripPreview; included: DiscoveryPlace[];

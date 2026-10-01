@@ -5,7 +5,8 @@ import { tripRequest } from '../services/trips'
 import { Button } from './ui/button'
 import { useUiCopy } from '../lib/ui-copy'
 
-const categories = ['sights', 'restaurants', 'cafes', 'parks'] as const
+const categories = ['sights', 'restaurants', 'cafes', 'parks', 'shopping', 'museums', 'beaches'] as const
+const categoryLabel = (value: Category) => value === 'museums' ? 'Museums & culture' : value === 'beaches' ? 'Beaches' : value
 type Category = typeof categories[number]
 type Place = { id: string; name: string; address: string | null; attribution: string }
 
@@ -33,7 +34,7 @@ export function TripPlaceFinder({ session, tripId, onAdd }: {
     <p className="mt-1 text-sm text-slate-600">{text('Add a verified place directly. Saving it for later in Explore is optional.')}</p>
     <div className="mt-3 flex flex-wrap items-end gap-2"><label className="min-w-40 flex-1 text-sm font-medium text-slate-800">{text('Place type')}
       <select aria-label={text('Place type')} className="mt-1 min-h-11 w-full rounded-md border border-slate-200 bg-white px-3" value={category} onChange={event => setCategory(event.target.value as Category)}>
-        {categories.map(value => <option key={value} value={value}>{text(value)}</option>)}
+        {categories.map(value => <option key={value} value={value}>{text(categoryLabel(value))}</option>)}
       </select></label><Button type="button" disabled={adding !== null} onClick={() => { if (searched === category) void places.refetch(); else setSearched(category) }}>{text('Find places')}</Button></div>
     {places.isPending && searched && <p role="status" className="mt-3 text-sm text-slate-600">{text('Finding places…')}</p>}
     {places.isError && <p role="alert" className="mt-3 text-sm text-red-700">{text('Could not find places. Try again.')}</p>}

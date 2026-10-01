@@ -50,4 +50,13 @@ describe('Explore place search', () => {
     expect(signals[0].aborted).toBe(true)
     expect(signals[1].aborted).toBe(false)
   })
+
+  it.each([['Museums & culture', 'museums'], ['Beaches', 'beaches']])('searches %s using the bounded category', async (label, category) => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ places: [] }) })
+    global.fetch = fetchMock
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ExplorePage session={session} /></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search this map area' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`http://localhost:3000/api/places/search?lon=2.1734&lat=41.3851&category=${category}`, expect.anything()))
+  })
 })
