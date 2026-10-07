@@ -19,6 +19,21 @@ function publicUrl(value: string): URL | null {
 }
 const domainMatches = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`)
 
+function streetAddress(place: PlaceContext) {
+  const parts = (place.address ?? '').split(',').map(part => part.trim()).filter(Boolean)
+  if (parts.length > 1 && normalizePlace(parts[0]) === normalizePlace(place.title)) parts.shift()
+  return parts[0] && parts[1] && /^\d{1,4}(?:-\d{1,4})?$/.test(parts[1]) ? `${parts[0]} ${parts[1]}` : parts[0] ?? ''
+}
+
+function streetMatches(excerpt: string, place: PlaceContext) {
+  const words = normalizePlace(streetAddress(place)).split(' ').filter(Boolean)
+  const number = words.find(word => /^\d{1,4}$/.test(word))
+  const streetWords = words.filter(word => word.length > 2 && !/^\d+$/.test(word) && !['street', 'road', 'boulevard', 'avenue', 'carrer', 'calle', 'rue', 'strasse', 'plaza'].includes(word))
+  return number
+    ? streetWords.length > 0 && excerpt.includes(` ${number} `) && streetWords.some(word => excerpt.includes(` ${word} `))
+    : streetWords.length >= 2 && streetWords.slice(0, 2).every(word => excerpt.includes(` ${word} `))
+}
+
 // Only provider-supplied extractive citation content is evidence. Model prose is discarded.
 export function matchWebGuideSources(raw: unknown, place: PlaceContext): GuideSource[] {
   const parsed = responseSchema.safeParse(raw)
@@ -39,16 +54,14 @@ export function matchWebGuideSources(raw: unknown, place: PlaceContext): GuideSo
     const listing = listingDomains.some(domain => domainMatches(url.hostname, domain))
     if ([official, ...trusted, ...listingDomains].some(domain => domain && url.hostname.includes(domain) && !domainMatches(url.hostname, domain))) continue
     const evidence = ` ${normalizePlace(`${item.title} ${item.content}`)} `
-    if (!name || !city || !evidence.includes(` ${name} `) || !evidence.includes(` ${city} `)) continue
+    if (!name || !city || !evidence.includes(` ${name} `)) continue
     const title = normalizePlace(item.title)
     const distinctiveName = name.split(' ').filter(word => word.length > 2).length >= 3
     const excerpt = ` ${normalizePlace(item.content.slice(0, 1000))} `
-    const addressWords = normalizePlace(place.address ?? '').split(' ').filter(word =>
-      word.length > 3 && !city.split(' ').includes(word) && !normalizePlace(place.country ?? '').split(' ').includes(word) &&
-      !['street', 'road', 'boulevard', 'avenue', 'carrer', 'calle', 'rue', 'strasse'].includes(word))
-    const addressMatch = addressWords.length >= 2 && addressWords.slice(0, 2).every(word => excerpt.includes(` ${word} `))
-    const exactPage = (distinctiveName || addressMatch) && (title === name || title.startsWith(`${name} `)) && excerpt.includes(` ${city} `)
-    const streetNumber = normalizePlace(place.address ?? '').split(' ').find(word => /^\d{1,4}$/.test(word))
+    const addressMatch = streetMatches(excerpt, place)
+    if (!evidence.includes(` ${city} `) && !addressMatch) continue
+    const exactPage = (distinctiveName || addressMatch) && (title === name || title.startsWith(`${name} `)) && (excerpt.includes(` ${city} `) || addressMatch)
+    const streetNumber = normalizePlace(streetAddress(place)).split(' ').find(word => /^\d{1,4}$/.test(word))
     const namedArtwork = !place.category?.startsWith('catering') && /\b(?:sculpture|escultura|monument|memorial|marker|plaque|placa)\b/.test(title)
     const alternateTitlePage = namedArtwork && distinctiveName && addressMatch && streetNumber &&
       excerpt.includes(` ${name} `) && excerpt.includes(` ${streetNumber} `) && excerpt.includes(` ${city} `)
@@ -64,11 +77,10 @@ export function matchWebGuideSources(raw: unknown, place: PlaceContext): GuideSo
       const stopName = name.replace(/\b(?:restaurant|cafe|pizzeria)\b/g, '').replace(/\s+/g, ' ').trim()
       if (listingName !== stopName) continue
     }
-    if (place.category?.startsWith('catering') && !/restaurant|ristorant|restorant|pizzeria|cafe|coffee|bistro|food|pizza|menu/i.test(item.content)) continue
+    if (place.category?.startsWith('catering') && !/restaurant|ristorant|restorant|pizzeria|cafe|coffee|bistro|food|pizza|menu|dining/i.test(item.content)) continue
     // Multi-branch pages need branch-address evidence; general brand history is not local history.
     if (/\bchain\b|\bbranches\b|\blocations\b|\bcatena\b|\bzinxhir\b/i.test(item.content)) {
-      const street = normalizePlace(place.address ?? '').split(' ').filter(word => word.length > 3 && !city.includes(word) && !normalizePlace(place.title).includes(word) && !normalizePlace(place.country ?? '').includes(word))
-      if (street.length < 2 || !street.every(word => evidence.includes(` ${word} `))) continue
+      if (!addressMatch) continue
     }
     sources.push({ title: item.title, url: url.href, extract: item.content.slice(0, 2000), license: `${venue ? 'Venue website' : tourism ? 'Tourism / heritage source' : listing ? 'Business listing' : 'Place-matched web page'} · ${url.hostname}` })
     if (sources.length === 3) break
@@ -86,7 +98,7 @@ export async function retrieveWebGuideSources(place: PlaceContext): Promise<Guid
   if (active) return active
   const request = (async () => {
     try {
-      const searchQuery = [`"${place.title}"`, place.destination, place.address?.split(',')[0]].filter(Boolean).join(' ')
+      const searchQuery = [`"${place.title}"`, place.destination, streetAddress(place)].filter(Boolean).join(' ')
       const response = await fetchAiProvider({ method: 'POST', signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
         model: process.env.OPENROUTER_MODEL, temperature: 0, max_completion_tokens: 600, max_tool_calls: 1,
         tools: [{ type: 'openrouter:web_search', parameters: { engine: 'exa', max_results: 10, max_total_results: 10, max_uses: 1, max_characters: 2000 } }],

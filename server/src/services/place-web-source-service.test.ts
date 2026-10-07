@@ -39,6 +39,19 @@ it('requires matching street details for a short name on an unreviewed page', ()
   expect(matchWebGuideSources(result(page), place)).toMatchObject([{ license: 'Place-matched web page · example.org' }])
   expect(matchWebGuideSources(result({ ...page, content: page.content.replace('Mother Teresa Boulevard', 'Another Street') }), place)).toEqual([])
 })
+it('matches exact New York stops whose saved addresses repeat the place name', () => {
+  const cases = [
+    { title: 'Temple Room', address: 'Temple Room, 5 Beekman Street, New York, NY 10000', excerpt: 'Temple Room at 5 Beekman Street in New York offers a dining room.' },
+    { title: 'Starbucks', address: 'Starbucks, 38 Park Row, New York, NY 10038', excerpt: 'The Starbucks at 38 Park Row is a coffee shop.' },
+    { title: 'Benjamin Franklin', address: 'Benjamin Franklin, 1 Pace Plaza, New York, NY 10038', excerpt: 'The Benjamin Franklin statue at 1 Pace Plaza in New York stands near the university.' },
+  ]
+  for (const item of cases) {
+    const context = { ...place, title: item.title, destination: 'New York', address: item.address, category: item.title === 'Benjamin Franklin' ? 'tourism.sights' : 'catering.cafe' }
+    const page = { title: item.title === 'Starbucks' ? item.title : `${item.title} | New York`, url: `https://example.org/${item.title.toLowerCase().replaceAll(' ', '-')}`, content: item.excerpt }
+    expect(matchWebGuideSources(result(page), context)).toHaveLength(1)
+    expect(matchWebGuideSources(result({ ...page, content: item.excerpt.replace(/\b(?:5 Beekman|38 Park|1 Pace)\b/, '99 Other') }), context)).toEqual([])
+  }
+})
 it('accepts an alternate artwork title only with the saved name, city and street number', () => {
   const monument = { ...place, title: 'A les víctimes dels bombardeigs de 1938', destination: 'Barcelona', country: 'Spain', address: 'Gran Via de les Corts Catalanes, 595-599, 08007 Barcelona, Spain', category: 'tourism.sights' }
   const page = { title: 'Escultura Encaix - Barcelona', url: 'https://www.poblesdecatalunya.cat/element.php?e=16628', content: 'Escultura dedicada a les víctimes dels bombardeigs de 1938, situada a Gran Via de les Corts Catalanes, 595, Barcelona. Obra de Margarita Andreu.' }
@@ -66,6 +79,12 @@ it('coalesces repeat searches, caches matched sources and bounds provider search
   const body = JSON.parse(String(jest.mocked(fetchAiProvider).mock.calls[0][0].body))
   expect(body).toMatchObject({ max_tool_calls: 1, tools: [{ parameters: { engine: 'exa', max_uses: 1, max_results: 10, max_total_results: 10 } }] })
   expect(JSON.parse(body.messages[1].content).searchQuery).toBe('"Aurora" Pristina cache-test')
+})
+it('searches with the actual street when the provider address starts with the venue name', async () => {
+  jest.mocked(fetchAiProvider).mockResolvedValue({ ok: true, json: async () => result() } as Response)
+  await retrieveWebGuideSources({ ...place, title: 'Temple Room', destination: 'New York', address: 'Temple Room, 5 Beekman Street, New York, NY 10000' })
+  const body = JSON.parse(String(jest.mocked(fetchAiProvider).mock.calls[0][0].body))
+  expect(JSON.parse(body.messages[1].content).searchQuery).toBe('"Temple Room" New York 5 Beekman Street')
 })
 it('keeps missing-source fallback on outage and can disable paid search', async () => {
   jest.mocked(fetchAiProvider).mockRejectedValue(new Error('Unavailable'))
