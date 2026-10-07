@@ -27,7 +27,7 @@ async function rpc(name: string, token: string, body: object = {}) {
 }
 
 describe('AI usage reservation (local Supabase)', () => {
-  it('enforces ownership, one active call, and twenty calls per UTC day', async () => {
+  it('enforces ownership, one active call, and fifty calls per UTC day', async () => {
     const [alice, bob] = await Promise.all([signup(), signup()])
     const [first, second] = await Promise.all([rpc('reserve_ai_request', alice.token), rpc('reserve_ai_request', alice.token)])
     expect([first.body, second.body]).toContainEqual(expect.objectContaining({ message: 'AI_CONCURRENT_LIMIT' }))
@@ -46,7 +46,7 @@ describe('AI usage reservation (local Supabase)', () => {
     expect((await rpc('finish_ai_request', bob.token, { p_reservation_id: reservation, p_success: true })).body).toBe(false)
     expect((await rpc('finish_ai_request', alice.token, { p_reservation_id: reservation, p_success: true })).body).toBe(true)
 
-    for (let index = 1; index < 20; index += 1) {
+    for (let index = 1; index < 50; index += 1) {
       const next = await rpc('reserve_ai_request', alice.token)
       expect(next.status).toBe(200)
       expect((await rpc('finish_ai_request', alice.token, { p_reservation_id: next.body, p_success: false })).body).toBe(true)
